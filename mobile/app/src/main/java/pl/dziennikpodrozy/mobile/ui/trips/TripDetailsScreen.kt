@@ -45,6 +45,8 @@ fun TripDetailsScreen(
     onNavigateBack: () -> Unit,
     onAddPlace: () -> Unit,
     onEditPlace: (Int) -> Unit,
+    onAddLeg: () -> Unit,
+    onEditLeg: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -165,7 +167,26 @@ fun TripDetailsScreen(
                         }
                     }
                     item {
-                        Text("Odcinki", style = MaterialTheme.typography.titleLarge)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Odcinki", style = MaterialTheme.typography.titleLarge)
+                            if (!trip.isGuest) {
+                                TextButton(
+                                    onClick = onAddLeg,
+                                    enabled = state.places.size >= 2 && !state.isChangingPlaces
+                                ) {
+                                    Text("Dodaj odcinek")
+                                }
+                            }
+                        }
+                    }
+                    if (!trip.isGuest && state.places.size < 2) {
+                        item {
+                            Text(LEG_POINTS_REQUIRED, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                     val legsError = state.legsError
                     when {
@@ -204,6 +225,15 @@ fun TripDetailsScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (!trip.isGuest) {
+                                    TextButton(
+                                        onClick = { onEditLeg(leg.id) },
+                                        enabled = state.places.size >= 2 && !state.isChangingPlaces,
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) {
+                                        Text("Edytuj")
+                                    }
+                                }
                             }
                         }
                     }
@@ -255,7 +285,7 @@ fun TripDetailsScreen(
 }
 
 @Composable
-private fun DetailsCard(content: @Composable () -> Unit) {
+private fun DetailsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth()

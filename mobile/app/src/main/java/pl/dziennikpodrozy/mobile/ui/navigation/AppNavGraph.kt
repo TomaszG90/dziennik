@@ -45,6 +45,8 @@ import pl.dziennikpodrozy.mobile.ui.auth.ResetPasswordScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.PlaceFormScreen
+import pl.dziennikpodrozy.mobile.ui.trips.LegFormScreen
+import pl.dziennikpodrozy.mobile.ui.trips.LegFormViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.PlaceFormViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripDetailsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripDetailsViewModel
@@ -70,6 +72,10 @@ sealed class Screen(val route: String) {
         fun createRoute(tripId: Int, placeId: Int? = null): String =
             "trips/$tripId/place-form" + (placeId?.let { "?placeId=$it" } ?: "")
     }
+    data object LegForm : Screen("trips/{tripId}/leg-form?legId={legId}") {
+        fun createRoute(tripId: Int, legId: Int? = null): String =
+            "trips/$tripId/leg-form" + (legId?.let { "?legId=$it" } ?: "")
+    }
     data object CreateTrip : Screen("trips/create")
     data object EditTrip : Screen("trips/{tripId}/edit") {
         fun createRoute(tripId: Int): String = "trips/$tripId/edit"
@@ -78,6 +84,7 @@ sealed class Screen(val route: String) {
 }
 
 private const val PLACE_SAVED = "placeSaved"
+private const val LEG_SAVED = "legSaved"
 
 @Composable
 fun AppNavGraph(
@@ -237,11 +244,20 @@ fun AppNavGraph(
                         savedState[PLACE_SAVED] = false
                     }
                 }
+                val legSaved by savedState.getStateFlow(LEG_SAVED, false).collectAsStateWithLifecycle()
+                LaunchedEffect(legSaved) {
+                    if (legSaved) {
+                        viewModel.loadLegs()
+                        savedState[LEG_SAVED] = false
+                    }
+                }
                 TripDetailsScreen(
                     viewModel = viewModel,
                     onNavigateBack = { navController.popBackStack() },
                     onAddPlace = { navController.navigate(Screen.PlaceForm.createRoute(tripId)) },
-                    onEditPlace = { placeId -> navController.navigate(Screen.PlaceForm.createRoute(tripId, placeId)) }
+                    onEditPlace = { placeId -> navController.navigate(Screen.PlaceForm.createRoute(tripId, placeId)) },
+                    onAddLeg = { navController.navigate(Screen.LegForm.createRoute(tripId)) },
+                    onEditLeg = { legId -> navController.navigate(Screen.LegForm.createRoute(tripId, legId)) }
                 )
             }
         }
@@ -267,6 +283,33 @@ fun AppNavGraph(
                     onNavigateBack = { navController.popBackStack() },
                     onSaveSuccess = {
                         navController.previousBackStackEntry?.savedStateHandle?.set(PLACE_SAVED, true)
+                        navController.popBackStack()
+                    }
+                )
+            }
+        }
+        composable(
+            route = Screen.LegForm.route,
+            arguments = listOf(
+                navArgument("tripId") { type = NavType.IntType },
+                navArgument("legId") {
+                    type = NavType.IntType
+                    defaultValue = -1
+                }
+            )
+        ) { backStackEntry ->
+            if (placeRepository != null && legRepository != null) {
+                val arguments = requireNotNull(backStackEntry.arguments)
+                val tripId = arguments.getInt("tripId")
+                val legId = arguments.getInt("legId").takeIf { it > 0 }
+                val viewModel: LegFormViewModel = viewModel(
+                    factory = LegFormViewModel.provideFactory(tripId, legId, placeRepository, legRepository)
+                )
+                LegFormScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSaveSuccess = {
+                        navController.previousBackStackEntry?.savedStateHandle?.set(LEG_SAVED, true)
                         navController.popBackStack()
                     }
                 )
