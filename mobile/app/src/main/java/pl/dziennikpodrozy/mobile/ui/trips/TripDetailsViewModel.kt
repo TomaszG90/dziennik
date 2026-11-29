@@ -9,8 +9,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import pl.dziennikpodrozy.mobile.data.remote.dto.LegDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.PlaceDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.TripDto
+import pl.dziennikpodrozy.mobile.data.repository.LegRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 
@@ -22,7 +24,10 @@ data class TripDetailsUiState(
     val deletingPlaceId: Int? = null,
     val deleteError: String? = null,
     val isReordering: Boolean = false,
-    val reorderError: String? = null
+    val reorderError: String? = null,
+    val legs: List<LegDto> = emptyList(),
+    val isLoadingLegs: Boolean = false,
+    val legsError: String? = null
 ) {
     val isChangingPlaces: Boolean get() = deletingPlaceId != null || isReordering
 }
@@ -30,11 +35,13 @@ data class TripDetailsUiState(
 class TripDetailsViewModel(
     private val tripId: Int,
     private val tripRepository: TripRepository,
-    private val placeRepository: PlaceRepository
+    private val placeRepository: PlaceRepository,
+    private val legRepository: LegRepository
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TripDetailsUiState())
     val uiState = _uiState.asStateFlow()
     private var loadJob: Job? = null
+    private var loadLegsJob: Job? = null
 
     init {
         loadDetails()
@@ -43,6 +50,7 @@ class TripDetailsViewModel(
     fun loadDetails() {
         if (_uiState.value.isChangingPlaces) return
         loadJob?.cancel()
+        loadLegsJob?.cancel()
         _uiState.value = TripDetailsUiState()
         loadJob = viewModelScope.launch {
             try {
@@ -51,8 +59,10 @@ class TripDetailsViewModel(
                 _uiState.value = TripDetailsUiState(
                     isLoading = false,
                     trip = trip,
-                    places = places.sortedBy { it.position }
+                    places = places.sortedBy { it.position },
+                    isLoadingLegs = true
                 )
+                loadLegs()
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -60,6 +70,27 @@ class TripDetailsViewModel(
                     isLoading = false,
                     errorMessage = placeError(exception, "Nie udało się pobrać szczegółów podróży.")
                 )
+            }
+        }
+    }
+
+    fun loadLegs() {
+        if (_uiState.value.trip == null) return
+        loadLegsJob?.cancel()
+        _uiState.update { it.copy(isLoadingLegs = true, legsError = null) }
+        loadLegsJob = viewModelScope.launch {
+            try {
+                val legs = legRepository.getLegs(tripId).sortedBy { it.position }
+                _uiState.update { it.copy(isLoadingLegs = false, legs = legs) }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingLegs = false,
+                        legsError = placeError(exception, "Nie udało się pobrać odcinków podróży.")
+                    )
+                }
             }
         }
     }
@@ -75,6 +106,7 @@ class TripDetailsViewModel(
                 _uiState.update {
                     it.copy(deletingPlaceId = null, places = it.places.filterNot { place -> place.id == placeId })
                 }
+                loadLegs()
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
@@ -130,11 +162,12 @@ class TripDetailsViewModel(
         fun provideFactory(
             tripId: Int,
             tripRepository: TripRepository,
-            placeRepository: PlaceRepository
+            placeRepository: PlaceRepository,
+            legRepository: LegRepository
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return TripDetailsViewModel(tripId, tripRepository, placeRepository) as T
+                return TripDetailsViewModel(tripId, tripRepository, placeRepository, legRepository) as T
             }
         }
     }

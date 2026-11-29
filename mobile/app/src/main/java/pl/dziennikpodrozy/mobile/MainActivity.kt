@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
                     authRepository = appContainer.authRepository,
                     tripRepository = appContainer.tripRepository,
                     placeRepository = appContainer.placeRepository,
+                    legRepository = appContainer.legRepository,
                     apiConfig = appContainer.apiConfig
                 )
             }

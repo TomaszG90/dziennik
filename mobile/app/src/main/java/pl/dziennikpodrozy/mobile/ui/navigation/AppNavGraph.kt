@@ -32,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
+import pl.dziennikpodrozy.mobile.data.repository.LegRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.ui.auth.LoginScreen
@@ -84,7 +85,8 @@ fun AppNavGraph(
     tripRepository: TripRepository? = null,
     apiConfig: ApiConfig = ApiConfig(),
     navController: NavHostController = rememberNavController(),
-    placeRepository: PlaceRepository? = null
+    placeRepository: PlaceRepository? = null,
+    legRepository: LegRepository? = null
 ) {
     val startDestination = remember(authRepository) {
         if (authRepository.hasActiveSession()) Screen.Home.route else Screen.Login.route
@@ -207,7 +209,7 @@ fun AppNavGraph(
                     onCreateTripClick = { navController.navigate(Screen.CreateTrip.route) },
                     onEditTripClick = { tripId -> navController.navigate(Screen.EditTrip.createRoute(tripId)) },
                     onTripDetailsClick = { tripId ->
-                        val destination = if (placeRepository == null) {
+                        val destination = if (placeRepository == null || legRepository == null) {
                             Screen.EditTrip.createRoute(tripId)
                         } else {
                             Screen.TripDetails.createRoute(tripId)
@@ -222,10 +224,10 @@ fun AppNavGraph(
             route = Screen.TripDetails.route,
             arguments = listOf(navArgument("tripId") { type = NavType.IntType })
         ) { backStackEntry ->
-            if (tripRepository != null && placeRepository != null) {
+            if (tripRepository != null && placeRepository != null && legRepository != null) {
                 val tripId = requireNotNull(backStackEntry.arguments).getInt("tripId")
                 val viewModel: TripDetailsViewModel = viewModel(
-                    factory = TripDetailsViewModel.provideFactory(tripId, tripRepository, placeRepository)
+                    factory = TripDetailsViewModel.provideFactory(tripId, tripRepository, placeRepository, legRepository)
                 )
                 val savedState = backStackEntry.savedStateHandle
                 val placeSaved by savedState.getStateFlow(PLACE_SAVED, false).collectAsStateWithLifecycle()
