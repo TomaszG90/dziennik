@@ -2,7 +2,9 @@ package pl.dziennikpodrozy.mobile.data.repository
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -15,13 +17,16 @@ import kotlinx.serialization.json.Json
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.remote.ApiError
 import pl.dziennikpodrozy.mobile.data.remote.ApiExceptionMapper
+import pl.dziennikpodrozy.mobile.data.remote.dto.ForgotPasswordRequestDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.LoginRequestDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.LoginResponseDto
-import pl.dziennikpodrozy.mobile.data.remote.dto.ForgotPasswordRequestDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.PasswordResetResponseDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.RegisterRequestDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.RegisterResponseDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.ResetPasswordRequestDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateProfileRequestDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.UserDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.UserResponseDto
 import pl.dziennikpodrozy.mobile.data.session.SessionStore
 
 class AuthRepository(
@@ -118,6 +123,66 @@ class AuthRepository(
             val loginResponse = response.body<LoginResponseDto>()
             sessionManager.saveSession(loginResponse.data.token)
             return loginResponse
+        }
+
+        val error = try {
+            Json.decodeFromString<ApiError>(response.bodyAsText())
+        } catch (_: SerializationException) {
+            null
+        }
+
+        throw ApiExceptionMapper.map(
+            statusCode = response.status.value,
+            error = error
+        )
+    }
+
+    suspend fun getCurrentUser(): UserDto {
+        val token = sessionManager.getToken()
+        val response = client.get("${apiConfig.baseUrl}/me") {
+            header(
+                io.ktor.http.HttpHeaders.Authorization,
+                if (!token.isNullOrBlank()) "Bearer $token" else ""
+            )
+        }
+
+        if (response.status.isSuccess()) {
+            return try {
+                response.body<UserResponseDto>().data
+            } catch (_: Exception) {
+                response.body<UserDto>()
+            }
+        }
+
+        val error = try {
+            Json.decodeFromString<ApiError>(response.bodyAsText())
+        } catch (_: SerializationException) {
+            null
+        }
+
+        throw ApiExceptionMapper.map(
+            statusCode = response.status.value,
+            error = error
+        )
+    }
+
+    suspend fun updateProfile(request: UpdateProfileRequestDto): UserDto {
+        val token = sessionManager.getToken()
+        val response = client.patch("${apiConfig.baseUrl}/me") {
+            header(
+                io.ktor.http.HttpHeaders.Authorization,
+                if (!token.isNullOrBlank()) "Bearer $token" else ""
+            )
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+
+        if (response.status.isSuccess()) {
+            return try {
+                response.body<UserResponseDto>().data
+            } catch (_: Exception) {
+                response.body<UserDto>()
+            }
         }
 
         val error = try {

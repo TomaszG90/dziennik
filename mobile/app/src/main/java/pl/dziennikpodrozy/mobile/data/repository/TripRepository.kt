@@ -103,6 +103,18 @@ class TripRepository(
         handleErrorResponse(response)
     }
 
+    suspend fun getTripPoints(tripId: Int): List<pl.dziennikpodrozy.mobile.data.remote.dto.TripPointDto> {
+        val response = client.get("${apiConfig.baseUrl}/trips/$tripId/points") {
+            header(HttpHeaders.Authorization, getAuthTokenHeader())
+        }
+
+        if (response.status.isSuccess()) {
+            return response.body<pl.dziennikpodrozy.mobile.data.remote.dto.TripPointsListResponseDto>().data
+        }
+
+        handleErrorResponse(response)
+    }
+
     private suspend fun handleErrorResponse(response: HttpResponse): Nothing {
         val error = try {
             Json.decodeFromString<ApiError>(response.bodyAsText())

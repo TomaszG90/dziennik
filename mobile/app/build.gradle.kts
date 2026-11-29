@@ -20,11 +20,28 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"https://precious-charisma-production-a4db8ed8.up.railway.app/api/v1\""
-        )
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"http://127.0.0.1:8000/api/v1\""
+            )
+        }
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"https://precious-charisma-production-a4db8ed8.up.railway.app/api/v1\""
+            )
+        }
     }
 
     buildFeatures {
@@ -50,6 +67,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     debugImplementation(libs.androidx.compose.ui.tooling)
     // Ktor HTTP Client
     testImplementation(libs.ktor.client.mock)

@@ -12,8 +12,13 @@ data class UserDto(
     val city: String? = null,
     val birth_date: String? = null,
     val avatar_path: String? = null,
-    val profile_visibility: String,
+    val profile_visibility: String? = null,
     val privacy_settings: Map<String, Boolean> = emptyMap(),
     val created_at: String? = null,
     val updated_at: String? = null
+)
+
+@Serializable
+data class UserResponseDto(
+    val data: UserDto
 )
