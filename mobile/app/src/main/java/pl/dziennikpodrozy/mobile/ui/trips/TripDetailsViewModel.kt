@@ -27,9 +27,12 @@ data class TripDetailsUiState(
     val reorderError: String? = null,
     val legs: List<LegDto> = emptyList(),
     val isLoadingLegs: Boolean = false,
-    val legsError: String? = null
+    val legsError: String? = null,
+    val deletingLegId: Int? = null,
+    val deleteLegError: String? = null
 ) {
     val isChangingPlaces: Boolean get() = deletingPlaceId != null || isReordering
+    val isChangingTripDetails: Boolean get() = isChangingPlaces || deletingLegId != null
 }
 
 class TripDetailsViewModel(
@@ -48,7 +51,7 @@ class TripDetailsViewModel(
     }
 
     fun loadDetails() {
-        if (_uiState.value.isChangingPlaces) return
+        if (_uiState.value.isChangingTripDetails) return
         loadJob?.cancel()
         loadLegsJob?.cancel()
         _uiState.value = TripDetailsUiState()
@@ -75,7 +78,8 @@ class TripDetailsViewModel(
     }
 
     fun loadLegs() {
-        if (_uiState.value.trip == null) return
+        val state = _uiState.value
+        if (state.trip == null || state.deletingLegId != null) return
         loadLegsJob?.cancel()
         _uiState.update { it.copy(isLoadingLegs = true, legsError = null) }
         loadLegsJob = viewModelScope.launch {
@@ -95,9 +99,39 @@ class TripDetailsViewModel(
         }
     }
 
+    fun deleteLeg(legId: Int) {
+        val state = _uiState.value
+        if (state.trip?.isGuest != false || state.isLoadingLegs || state.isChangingTripDetails ||
+            state.legs.none { it.id == legId }
+        ) return
+
+        _uiState.update { it.copy(deletingLegId = legId, deleteLegError = null) }
+        viewModelScope.launch {
+            try {
+                legRepository.deleteLeg(tripId, legId)
+                _uiState.update {
+                    it.copy(deletingLegId = null, legs = it.legs.filterNot { leg -> leg.id == legId })
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        deletingLegId = null,
+                        deleteLegError = placeError(exception, "Nie udało się usunąć odcinka.")
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearDeleteLegError() {
+        _uiState.update { it.copy(deleteLegError = null) }
+    }
+
     fun deletePlace(placeId: Int) {
         val state = _uiState.value
-        if (state.isLoading || state.isChangingPlaces || state.places.none { it.id == placeId }) return
+        if (state.isLoading || state.isChangingTripDetails || state.places.none { it.id == placeId }) return
 
         _uiState.update { it.copy(deletingPlaceId = placeId, deleteError = null) }
         viewModelScope.launch {
@@ -127,7 +161,7 @@ class TripDetailsViewModel(
 
     private fun movePlace(placeId: Int, offset: Int) {
         val state = _uiState.value
-        if (state.isLoading || state.isChangingPlaces) return
+        if (state.isLoading || state.isChangingTripDetails) return
 
         val index = state.places.indexOfFirst { it.id == placeId }
         val targetIndex = index + offset

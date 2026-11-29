@@ -54,6 +54,8 @@ fun TripDetailsScreen(
     val errorMessage = state.errorMessage
     var pendingDeleteId by rememberSaveable { mutableStateOf<Int?>(null) }
     val pendingDelete = state.places.firstOrNull { it.id == pendingDeleteId }
+    var pendingLegDeleteId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val pendingLegDelete = state.legs.firstOrNull { it.id == pendingLegDeleteId }
     val placesById = state.places.associateBy { it.id }
 
     Scaffold(
@@ -72,7 +74,7 @@ fun TripDetailsScreen(
             )
         },
         floatingActionButton = {
-            if (trip != null && !state.isChangingPlaces) {
+            if (trip != null && !state.isChangingTripDetails) {
                 ExtendedFloatingActionButton(
                     onClick = onAddPlace,
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -136,26 +138,26 @@ fun TripDetailsScreen(
                                 if (state.places.size > 1) {
                                     TextButton(
                                         onClick = { viewModel.movePlaceUp(place.id) },
-                                        enabled = !state.isChangingPlaces && index > 0
+                                        enabled = !state.isChangingTripDetails && index > 0
                                     ) {
                                         Text("W górę")
                                     }
                                     TextButton(
                                         onClick = { viewModel.movePlaceDown(place.id) },
-                                        enabled = !state.isChangingPlaces && index < state.places.lastIndex
+                                        enabled = !state.isChangingTripDetails && index < state.places.lastIndex
                                     ) {
                                         Text("W dół")
                                     }
                                 }
                                 TextButton(
                                     onClick = { onEditPlace(place.id) },
-                                    enabled = !state.isChangingPlaces
+                                    enabled = !state.isChangingTripDetails
                                 ) {
                                     Text("Edytuj")
                                 }
                                 TextButton(
                                     onClick = { pendingDeleteId = place.id },
-                                    enabled = !state.isChangingPlaces
+                                    enabled = !state.isChangingTripDetails
                                 ) {
                                     if (state.deletingPlaceId == place.id) {
                                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -176,7 +178,7 @@ fun TripDetailsScreen(
                             if (!trip.isGuest) {
                                 TextButton(
                                     onClick = onAddLeg,
-                                    enabled = state.places.size >= 2 && !state.isChangingPlaces
+                                    enabled = state.places.size >= 2 && !state.isChangingTripDetails
                                 ) {
                                     Text("Dodaj odcinek")
                                 }
@@ -226,12 +228,26 @@ fun TripDetailsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (!trip.isGuest) {
-                                    TextButton(
-                                        onClick = { onEditLeg(leg.id) },
-                                        enabled = state.places.size >= 2 && !state.isChangingPlaces,
-                                        modifier = Modifier.align(Alignment.End)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
                                     ) {
-                                        Text("Edytuj")
+                                        TextButton(
+                                            onClick = { onEditLeg(leg.id) },
+                                            enabled = state.places.size >= 2 && !state.isChangingTripDetails
+                                        ) {
+                                            Text("Edytuj")
+                                        }
+                                        TextButton(
+                                            onClick = { pendingLegDeleteId = leg.id },
+                                            enabled = !state.isChangingTripDetails
+                                        ) {
+                                            if (state.deletingLegId == leg.id) {
+                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text("Usuń", color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -261,6 +277,38 @@ fun TripDetailsScreen(
         )
     }
 
+    if (pendingLegDelete != null && trip?.isGuest == false) {
+        val from = placesById[pendingLegDelete.fromPlaceId]?.name ?: "Miejsce ${pendingLegDelete.fromPlaceId}"
+        val to = placesById[pendingLegDelete.toPlaceId]?.name ?: "Miejsce ${pendingLegDelete.toPlaceId}"
+        AlertDialog(
+            onDismissRequest = { pendingLegDeleteId = null },
+            title = { Text("Usuwanie odcinka") },
+            text = { Text("Czy na pewno chcesz usunąć odcinek „$from → $to”?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingLegDeleteId = null
+                    viewModel.deleteLeg(pendingLegDelete.id)
+                }) {
+                    Text("Usuń", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLegDeleteId = null }) { Text("Anuluj") }
+            }
+        )
+    }
+
+    state.deleteLegError?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearDeleteLegError,
+            title = { Text("Błąd usuwania odcinka") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = viewModel::clearDeleteLegError) { Text("OK") }
+            }
+        )
+    }
+
     state.deleteError?.let { message ->
         AlertDialog(
             onDismissRequest = viewModel::clearDeleteError,
@@ -285,7 +333,7 @@ fun TripDetailsScreen(
 }
 
 @Composable
-private fun DetailsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun DetailsCard(content: @Composable () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth()

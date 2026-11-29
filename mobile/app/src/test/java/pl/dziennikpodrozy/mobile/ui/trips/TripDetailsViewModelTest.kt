@@ -266,6 +266,81 @@ class TripDetailsViewModelTest {
         }
     }
 
+    @Test
+    fun `failed leg deletion preserves the list and a successful retry removes the leg`() = runTest {
+        var attempt = 0
+        client(
+            legsResponse = { legs to HttpStatusCode.OK },
+            deleteLegResponse = {
+                attempt++
+                if (attempt == 1) {
+                    """{"message":"Brak dostępu."}""" to HttpStatusCode.Forbidden
+                } else {
+                    "" to HttpStatusCode.NoContent
+                }
+            },
+            placesResponse = { initialOrder to HttpStatusCode.OK }
+        ).use {
+            val viewModel = viewModel(it)
+            viewModel.uiState.first { !it.isLoading && !it.isLoadingLegs }
+
+            viewModel.deleteLeg(21)
+            assertEquals(21, viewModel.uiState.value.deletingLegId)
+            val failed = viewModel.uiState.first { it.deletingLegId == null }
+            assertEquals(listOf(21, 22), failed.legs.map { leg -> leg.id })
+            assertEquals("Brak dostępu.", failed.deleteLegError)
+
+            viewModel.clearDeleteLegError()
+            viewModel.deleteLeg(21)
+            val deleted = viewModel.uiState.first { it.deletingLegId == null }
+            assertEquals(listOf(22), deleted.legs.map { leg -> leg.id })
+            assertNull(deleted.deleteLegError)
+        }
+    }
+
+    @Test
+    fun `guest cannot start a leg deletion`() = runTest {
+        client(
+            tripBody = tripResponse.replace("\"id\":10", "\"id\":10,\"is_guest\":true"),
+            legsResponse = { legs to HttpStatusCode.OK },
+            placesResponse = { initialOrder to HttpStatusCode.OK }
+        ).use {
+            val viewModel = viewModel(it)
+            viewModel.uiState.first { !it.isLoading && !it.isLoadingLegs }
+            viewModel.deleteLeg(21)
+            assertNull(viewModel.uiState.value.deletingLegId)
+            assertEquals(listOf(21, 22), viewModel.uiState.value.legs.map { leg -> leg.id })
+        }
+    }
+
+    @Test
+    fun `deleting a place refreshes legs removed by the server`() = runTest {
+        var placeDeleted = false
+        client(
+            deleteResponse = {
+                placeDeleted = true
+                "" to HttpStatusCode.NoContent
+            },
+            legsResponse = {
+                val body = if (placeDeleted) {
+                    """{"data":[{"id":22,"trip_id":10,"from_place_id":8,"to_place_id":12,"transport":"car","position":2}]}"""
+                } else legs
+                body to HttpStatusCode.OK
+            },
+            placesResponse = { initialOrder to HttpStatusCode.OK }
+        ).use {
+            val viewModel = viewModel(it)
+            val loaded = viewModel.uiState.first { !it.isLoading && !it.isLoadingLegs }
+            assertEquals(listOf(21, 22), loaded.legs.map { leg -> leg.id })
+
+            viewModel.deletePlace(3)
+            val refreshed = viewModel.uiState.first { state ->
+                !state.isLoadingLegs && state.places.none { it.id == 3 } && state.legs.none { it.id == 21 }
+            }
+            assertEquals(listOf(22), refreshed.legs.map { leg -> leg.id })
+        }
+    }
+
     private fun placesResponse(vararg ids: Int): String {
         val places = ids.mapIndexed { index, id ->
             """{"id":$id,"trip_id":10,"name":"Miejsce $id","latitude":"48","longitude":"16","position":${index + 1}}"""
@@ -278,12 +353,17 @@ class TripDetailsViewModelTest {
         reorderResponse: (HttpRequestData) -> Pair<String, HttpStatusCode> = { error("Unexpected reorder") },
         tripBody: String = tripResponse,
         legsResponse: () -> Pair<String, HttpStatusCode> = { """{"data":[]}""" to HttpStatusCode.OK },
+        deleteLegResponse: () -> Pair<String, HttpStatusCode> = { error("Unexpected leg delete") },
         placesResponse: () -> Pair<String, HttpStatusCode>
     ): HttpClient =
         HttpClient(MockEngine { request ->
             val (body, status) = when (request.url.encodedPath) {
                 "/api/v1/trips/10" -> tripBody to HttpStatusCode.OK
                 "/api/v1/trips/10/legs" -> legsResponse()
+                "/api/v1/trips/10/legs/21" -> {
+                    assertEquals(HttpMethod.Delete, request.method)
+                    deleteLegResponse()
+                }
                 "/api/v1/trips/10/places" -> placesResponse()
                 "/api/v1/trips/10/places/reorder" -> {
                     assertEquals(HttpMethod.Patch, request.method)
