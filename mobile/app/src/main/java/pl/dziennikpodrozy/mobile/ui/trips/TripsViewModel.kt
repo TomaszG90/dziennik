@@ -88,7 +88,12 @@ class TripsViewModel(
         loadTrips()
     }
 
-    fun deleteTrip(tripId: Int): Job {
+    fun deleteTrip(tripId: Int): Job? {
+        val state = _uiState.value
+        if (state.isLoading || state.deletingTripId != null ||
+            state.trips.none { it.id == tripId && !it.isGuest }
+        ) return null
+
         _uiState.update { it.copy(deletingTripId = tripId, deleteError = null) }
 
         return viewModelScope.launch(dispatcher) {

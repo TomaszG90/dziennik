@@ -9,6 +9,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -160,7 +162,7 @@ class TripsViewModelTest {
 
         assertEquals(2, viewModel.uiState.value.trips.size)
 
-        viewModel.deleteTrip(1).join()
+        requireNotNull(viewModel.deleteTrip(1)).join()
 
         assertTrue(isDeletedOnServer)
         assertEquals(1, viewModel.uiState.value.trips.size)
@@ -203,10 +205,45 @@ class TripsViewModelTest {
             assertEquals(2, secondPage.currentPage)
             assertEquals(2, secondPage.trips.single().id)
 
-            viewModel.deleteTrip(2).join()
+            requireNotNull(viewModel.deleteTrip(2)).join()
             assertEquals(1, viewModel.uiState.value.currentPage)
             assertEquals(1, viewModel.uiState.value.lastPage)
             assertEquals(1, viewModel.uiState.value.trips.single().id)
+        }
+    }
+
+    @Test
+    fun `only one owned trip can be deleted at a time`() = runTest {
+        val deletion = CompletableDeferred<Unit>()
+        val guest = """{"id":3,"name":"Gość","start_date":"2026-10-05","is_guest":true}"""
+        val second = """{"id":2,"name":"B","start_date":"2026-10-05"}"""
+        val first = """{"id":1,"name":"A","start_date":"2026-10-01"}"""
+        val client = HttpClient(MockEngine { request ->
+            if (request.method.value == "DELETE") {
+                assertEquals("/api/v1/trips/1", request.url.encodedPath)
+                deletion.await()
+                respond("", status = HttpStatusCode.NoContent)
+            } else {
+                val trips = if (deletion.isCompleted) "$second,$guest" else "$first,$second,$guest"
+                respond(
+                    """{"data":[$trips],"meta":{"current_page":1,"last_page":1}}""",
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }) {
+            install(ContentNegotiation) { json() }
+        }
+        client.use {
+            val viewModel = TripsViewModel(repository(it), UnconfinedTestDispatcher(testScheduler))
+            viewModel.loadTrips().join()
+
+            assertNull(viewModel.deleteTrip(3))
+            val deleteJob = requireNotNull(viewModel.deleteTrip(1))
+            assertNull(viewModel.deleteTrip(2))
+            assertEquals(1, viewModel.uiState.value.deletingTripId)
+            deletion.complete(Unit)
+            deleteJob.join()
+            assertEquals(listOf(2, 3), viewModel.uiState.value.trips.map { trip -> trip.id })
         }
     }
 

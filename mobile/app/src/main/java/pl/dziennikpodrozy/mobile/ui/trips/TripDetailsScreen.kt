@@ -74,7 +74,7 @@ fun TripDetailsScreen(
             )
         },
         floatingActionButton = {
-            if (trip != null && !state.isChangingTripDetails) {
+            if (trip?.isGuest == false && !state.isChangingTripDetails) {
                 ExtendedFloatingActionButton(
                     onClick = onAddPlace,
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -131,38 +131,40 @@ fun TripDetailsScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                if (state.places.size > 1) {
-                                    TextButton(
-                                        onClick = { viewModel.movePlaceUp(place.id) },
-                                        enabled = !state.isChangingTripDetails && index > 0
-                                    ) {
-                                        Text("W górę")
+                            if (!trip.isGuest) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    if (state.places.size > 1) {
+                                        TextButton(
+                                            onClick = { viewModel.movePlaceUp(place.id) },
+                                            enabled = !state.isChangingTripDetails && index > 0
+                                        ) {
+                                            Text("W górę")
+                                        }
+                                        TextButton(
+                                            onClick = { viewModel.movePlaceDown(place.id) },
+                                            enabled = !state.isChangingTripDetails && index < state.places.lastIndex
+                                        ) {
+                                            Text("W dół")
+                                        }
                                     }
                                     TextButton(
-                                        onClick = { viewModel.movePlaceDown(place.id) },
-                                        enabled = !state.isChangingTripDetails && index < state.places.lastIndex
+                                        onClick = { onEditPlace(place.id) },
+                                        enabled = !state.isChangingTripDetails
                                     ) {
-                                        Text("W dół")
+                                        Text("Edytuj")
                                     }
-                                }
-                                TextButton(
-                                    onClick = { onEditPlace(place.id) },
-                                    enabled = !state.isChangingTripDetails
-                                ) {
-                                    Text("Edytuj")
-                                }
-                                TextButton(
-                                    onClick = { pendingDeleteId = place.id },
-                                    enabled = !state.isChangingTripDetails
-                                ) {
-                                    if (state.deletingPlaceId == place.id) {
-                                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        Text("Usuń", color = MaterialTheme.colorScheme.error)
+                                    TextButton(
+                                        onClick = { pendingDeleteId = place.id },
+                                        enabled = !state.isChangingTripDetails
+                                    ) {
+                                        if (state.deletingPlaceId == place.id) {
+                                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Text("Usuń", color = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                 }
                             }
@@ -258,7 +260,7 @@ fun TripDetailsScreen(
         }
     }
 
-    if (pendingDelete != null) {
+    if (pendingDelete != null && trip?.isGuest == false) {
         AlertDialog(
             onDismissRequest = { pendingDeleteId = null },
             title = { Text("Usuwanie miejsca") },

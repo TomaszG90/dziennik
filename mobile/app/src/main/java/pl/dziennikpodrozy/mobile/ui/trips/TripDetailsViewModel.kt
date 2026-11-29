@@ -131,7 +131,9 @@ class TripDetailsViewModel(
 
     fun deletePlace(placeId: Int) {
         val state = _uiState.value
-        if (state.isLoading || state.isChangingTripDetails || state.places.none { it.id == placeId }) return
+        if (state.trip?.isGuest != false || state.isChangingTripDetails ||
+            state.places.none { it.id == placeId }
+        ) return
 
         _uiState.update { it.copy(deletingPlaceId = placeId, deleteError = null) }
         viewModelScope.launch {
@@ -161,7 +163,7 @@ class TripDetailsViewModel(
 
     private fun movePlace(placeId: Int, offset: Int) {
         val state = _uiState.value
-        if (state.isLoading || state.isChangingTripDetails) return
+        if (state.trip?.isGuest != false || state.isChangingTripDetails) return
 
         val index = state.places.indexOfFirst { it.id == placeId }
         val targetIndex = index + offset

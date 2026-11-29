@@ -205,6 +205,7 @@ fun TripsContent(
                             TripItemCard(
                                 trip = trip,
                                 isDeleting = uiState.deletingTripId == trip.id,
+                                isChangingTrip = uiState.deletingTripId != null,
                                 onTripClick = { onTripDetailsClick(trip.id) },
                                 onEditClick = { onEditTripClick(trip.id) },
                                 onDeleteClick = { tripToDelete = trip }
@@ -281,7 +282,8 @@ fun TripItemCard(
     onTripClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isChangingTrip: Boolean = false
 ) {
     Card(
         onClick = onTripClick,
@@ -304,24 +306,26 @@ fun TripItemCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                Row {
-                    TextButton(
-                        onClick = onEditClick,
-                        enabled = !isDeleting
-                    ) {
-                        Text("Edytuj")
-                    }
-                    TextButton(
-                        onClick = onDeleteClick,
-                        enabled = !isDeleting
-                    ) {
-                        if (isDeleting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Usuń", color = MaterialTheme.colorScheme.error)
+                if (!trip.isGuest) {
+                    Row {
+                        TextButton(
+                            onClick = onEditClick,
+                            enabled = !isDeleting && !isChangingTrip
+                        ) {
+                            Text("Edytuj")
+                        }
+                        TextButton(
+                            onClick = onDeleteClick,
+                            enabled = !isDeleting && !isChangingTrip
+                        ) {
+                            if (isDeleting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Usuń", color = MaterialTheme.colorScheme.error)
+                            }
                         }
                     }
                 }

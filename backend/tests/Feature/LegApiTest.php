@@ -137,6 +137,32 @@ class LegApiTest extends TestCase
         $this->assertDatabaseMissing('legs', ['id' => $leg->id]);
     }
 
+    public function test_partial_update_rejects_equal_endpoints(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $trip = $this->createTrip($user);
+        $from = $this->createPlace($trip, ['position' => 1]);
+        $to = $this->createPlace($trip, ['position' => 2]);
+        $leg = $this->createLeg($trip, $from, $to);
+        $url = "/api/v1/trips/{$trip->id}/legs/{$leg->id}";
+
+        $this->patchJson($url, ['from_place_id' => $to->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to_place_id');
+
+        $this->patchJson($url, ['to_place_id' => $from->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to_place_id');
+
+        $this->assertDatabaseHas('legs', [
+            'id' => $leg->id,
+            'from_place_id' => $from->id,
+            'to_place_id' => $to->id,
+        ]);
+    }
+
     public function test_user_cannot_access_another_users_trip_legs(): void
     {
         $user = User::factory()->create();

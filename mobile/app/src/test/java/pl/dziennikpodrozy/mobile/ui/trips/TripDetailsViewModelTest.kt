@@ -314,6 +314,24 @@ class TripDetailsViewModelTest {
     }
 
     @Test
+    fun `guest cannot delete or reorder places`() = runTest {
+        client(
+            tripBody = tripResponse.replace("\"id\":10", "\"id\":10,\"is_guest\":true"),
+            placesResponse = { initialOrder to HttpStatusCode.OK }
+        ).use {
+            val viewModel = viewModel(it)
+            viewModel.uiState.first { !it.isLoading && !it.isLoadingLegs }
+
+            viewModel.deletePlace(3)
+            viewModel.movePlaceDown(3)
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isChangingPlaces)
+            assertEquals(listOf(3, 8, 12), state.places.map { place -> place.id })
+        }
+    }
+
+    @Test
     fun `deleting a place refreshes legs removed by the server`() = runTest {
         var placeDeleted = false
         client(

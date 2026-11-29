@@ -11,6 +11,7 @@ use App\Services\LegCalculationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class LegController extends Controller
 {
@@ -78,6 +79,15 @@ class LegController extends Controller
             'to_place_id' => $leg->to_place_id,
             'transport' => $leg->transport,
         ], $request->validated());
+
+        if ((int) $data['from_place_id'] === (int) $data['to_place_id']) {
+            throw ValidationException::withMessages([
+                'to_place_id' => __('validation.different', [
+                    'attribute' => 'to place id',
+                    'other' => 'from place id',
+                ]),
+            ]);
+        }
 
         $from = $trip->places()->findOrFail($data['from_place_id']);
         $to = $trip->places()->findOrFail($data['to_place_id']);
