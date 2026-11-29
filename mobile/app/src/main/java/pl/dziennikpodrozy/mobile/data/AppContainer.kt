@@ -5,6 +5,7 @@ import io.ktor.client.HttpClient
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.remote.ApiClient
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
+import pl.dziennikpodrozy.mobile.data.repository.LegRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.data.session.SecureTokenStorage
@@ -18,6 +19,7 @@ interface AppContainer {
     val authRepository: AuthRepository
     val tripRepository: TripRepository
     val placeRepository: PlaceRepository
+    val legRepository: LegRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -34,5 +36,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
     override val placeRepository: PlaceRepository by lazy {
         PlaceRepository(httpClient, apiConfig, sessionStore)
+    }
+    override val legRepository: LegRepository by lazy {
+        LegRepository(httpClient, apiConfig, sessionStore)
     }
 }
