@@ -14,6 +14,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -64,7 +65,8 @@ class TripsViewModelTest {
                         "end_date": "2026-11-05",
                         "description": "Wiedeń"
                     }
-                ]
+                ],
+                "meta": {"current_page": 1, "last_page": 1}
             }
         """.trimIndent()
 
@@ -94,7 +96,7 @@ class TripsViewModelTest {
 
     @Test
     fun `loadTrips empty list sets isEmpty to true`() = runTest {
-        val responseBody = """{ "data": [] }"""
+        val responseBody = """{"data":[],"meta":{"current_page":1,"last_page":1}}"""
 
         val client = HttpClient(MockEngine {
             respond(
@@ -127,7 +129,8 @@ class TripsViewModelTest {
                 "data": [
                     { "id": 1, "name": "A", "start_date": "2026-10-01" },
                     { "id": 2, "name": "B", "start_date": "2026-10-05" }
-                ]
+                ],
+                "meta": {"current_page": 1, "last_page": 1}
             }
         """.trimIndent()
 
@@ -137,7 +140,9 @@ class TripsViewModelTest {
                 respond("", status = HttpStatusCode.NoContent)
             } else {
                 respond(
-                    content = responseListBody,
+                    content = if (isDeletedOnServer) {
+                        """{"data":[{"id":2,"name":"B","start_date":"2026-10-05"}],"meta":{"current_page":1,"last_page":1}}"""
+                    } else responseListBody,
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
@@ -161,6 +166,48 @@ class TripsViewModelTest {
         assertEquals(1, viewModel.uiState.value.trips.size)
         assertEquals(2, viewModel.uiState.value.trips.first().id)
         client.close()
+    }
+
+    @Test
+    fun `deleting the last trip on the last page returns to the previous page`() = runTest {
+        var deleted = false
+        val client = HttpClient(MockEngine { request ->
+            val headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            val page = request.url.parameters["page"]?.toInt()
+            when {
+                request.method.value == "DELETE" -> {
+                    assertEquals("/api/v1/trips/2", request.url.encodedPath)
+                    deleted = true
+                    respond("", status = HttpStatusCode.NoContent)
+                }
+                page == 1 -> respond(
+                    """{"data":[{"id":1,"name":"A","start_date":"2026-10-01"}],"meta":{"current_page":1,"last_page":${if (deleted) 1 else 2}}}""",
+                    headers = headers
+                )
+                page == 2 && !deleted -> respond(
+                    """{"data":[{"id":2,"name":"B","start_date":"2026-10-05"}],"meta":{"current_page":2,"last_page":2}}""",
+                    headers = headers
+                )
+                page == 2 -> respond("""{"data":[],"meta":{"current_page":2,"last_page":1}}""", headers = headers)
+                else -> error("Unexpected page: $page")
+            }
+        }) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+        client.use {
+            val viewModel = TripsViewModel(repository(it), UnconfinedTestDispatcher(testScheduler))
+            viewModel.loadTrips().join()
+
+            viewModel.goToPage(2)
+            val secondPage = viewModel.uiState.first { !it.isLoading }
+            assertEquals(2, secondPage.currentPage)
+            assertEquals(2, secondPage.trips.single().id)
+
+            viewModel.deleteTrip(2).join()
+            assertEquals(1, viewModel.uiState.value.currentPage)
+            assertEquals(1, viewModel.uiState.value.lastPage)
+            assertEquals(1, viewModel.uiState.value.trips.single().id)
+        }
     }
 
     private fun repository(client: HttpClient) = TripRepository(

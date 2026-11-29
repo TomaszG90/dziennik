@@ -38,5 +38,12 @@ data class TripResponseDto(
 
 @Serializable
 data class TripsListResponseDto(
-    val data: List<TripDto>
+    val data: List<TripDto>,
+    val meta: TripsPageMeta
+)
+
+@Serializable
+data class TripsPageMeta(
+    @SerialName("current_page") val currentPage: Int,
+    @SerialName("last_page") val lastPage: Int
 )

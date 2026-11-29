@@ -62,6 +62,7 @@ fun TripsScreen(
         onTripDetailsClick = onTripDetailsClick,
         onDeleteTripConfirm = viewModel::deleteTrip,
         onRetryClick = viewModel::loadTrips,
+        onPageClick = viewModel::goToPage,
         onClearDeleteError = viewModel::clearDeleteError,
         onNavigateBack = onNavigateBack,
         modifier = modifier
@@ -77,6 +78,7 @@ fun TripsContent(
     onTripDetailsClick: (Int) -> Unit,
     onDeleteTripConfirm: (Int) -> Unit,
     onRetryClick: () -> Unit,
+    onPageClick: (Int) -> Unit,
     onClearDeleteError: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -207,6 +209,25 @@ fun TripsContent(
                                 onEditClick = { onEditTripClick(trip.id) },
                                 onDeleteClick = { tripToDelete = trip }
                             )
+                        }
+                        if (uiState.lastPage > 1) {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 64.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = { onPageClick(uiState.currentPage - 1) },
+                                        enabled = uiState.currentPage > 1 && uiState.deletingTripId == null
+                                    ) { Text("Poprzednia") }
+                                    Text("Strona ${uiState.currentPage} z ${uiState.lastPage}")
+                                    TextButton(
+                                        onClick = { onPageClick(uiState.currentPage + 1) },
+                                        enabled = uiState.currentPage < uiState.lastPage && uiState.deletingTripId == null
+                                    ) { Text("Następna") }
+                                }
+                            }
                         }
                     }
                 }
@@ -366,6 +387,7 @@ private fun TripsScreenPreview() {
             onTripDetailsClick = {},
             onDeleteTripConfirm = {},
             onRetryClick = {},
+            onPageClick = {},
             onClearDeleteError = {},
             onNavigateBack = {}
         )

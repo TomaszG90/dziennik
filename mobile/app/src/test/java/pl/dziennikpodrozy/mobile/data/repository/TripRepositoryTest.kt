@@ -42,6 +42,7 @@ class TripRepositoryTest {
     fun `getTrips sends bearer token and returns list of trips`() = runTest {
         var capturedAuthHeader: String? = null
         var capturedPath = ""
+        var capturedPage: String? = null
 
         val responseBody = """
             {
@@ -53,13 +54,15 @@ class TripRepositoryTest {
                         "end_date": "2026-11-05",
                         "description": "Wiedeń"
                     }
-                ]
+                ],
+                "meta": {"current_page": 2, "last_page": 3, "per_page": 5, "total": 11}
             }
         """.trimIndent()
 
         val client = HttpClient(MockEngine { request ->
             capturedAuthHeader = request.headers[HttpHeaders.Authorization]
             capturedPath = request.url.encodedPath
+            capturedPage = request.url.parameters["page"]
             respond(
                 content = responseBody,
                 status = HttpStatusCode.OK,
@@ -71,10 +74,14 @@ class TripRepositoryTest {
 
         try {
             val repository = repository(client)
-            val trips = repository.getTrips()
+            val page = repository.getTrips(2)
+            val trips = page.data
 
             assertEquals("Bearer test-token-123", capturedAuthHeader)
             assertEquals("/api/v1/trips", capturedPath)
+            assertEquals("2", capturedPage)
+            assertEquals(2, page.meta.currentPage)
+            assertEquals(3, page.meta.lastPage)
             assertEquals(1, trips.size)
             assertEquals("Wakacje w Austrii", trips.first().name)
         } finally {
