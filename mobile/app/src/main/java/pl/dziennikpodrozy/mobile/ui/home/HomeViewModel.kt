@@ -12,11 +12,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateProfileRequestDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.UserDto
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
 
 data class HomeUiState(
     val appName: String = "Dziennik Podróży",
     val apiBaseUrl: String = "",
+    val user: UserDto? = null,
+    val isLoadingUser: Boolean = false,
+    val userError: String? = null,
     val isReady: Boolean = true,
     val isLoggingOut: Boolean = false,
     val isLoggedOut: Boolean = false,
@@ -32,6 +37,48 @@ class HomeViewModel(
         HomeUiState(apiBaseUrl = apiConfig.baseUrl)
     )
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    init {
+        loadUserProfile()
+    }
+
+    fun loadUserProfile(): Job? {
+        if (authRepository == null) return null
+        _uiState.update { it.copy(isLoadingUser = true, userError = null) }
+        return viewModelScope.launch(dispatcher) {
+            try {
+                val userDto = authRepository.getCurrentUser()
+                _uiState.update { it.copy(isLoadingUser = false, user = userDto) }
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingUser = false,
+                        userError = exception.message ?: "Nie udało się pobrać danych profilu."
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateAvatar(avatarPath: String): Job? {
+        if (authRepository == null) return null
+        _uiState.update { it.copy(isLoadingUser = true, userError = null) }
+        return viewModelScope.launch(dispatcher) {
+            try {
+                val updatedUser = authRepository.updateProfile(
+                    UpdateProfileRequestDto(avatar_path = avatarPath)
+                )
+                _uiState.update { it.copy(isLoadingUser = false, user = updatedUser) }
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingUser = false,
+                        userError = exception.message ?: "Nie udało się zaktualizować awatara."
+                    )
+                }
+            }
+        }
+    }
 
     fun logout(): Job {
         _uiState.update { it.copy(isLoggingOut = true, logoutError = null) }

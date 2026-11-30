@@ -33,13 +33,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.dziennikpodrozy.mobile.R
 import pl.dziennikpodrozy.mobile.ui.theme.DziennikPodrozyTheme
 
 @Composable
@@ -105,10 +109,31 @@ fun LoginContent(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Witaj ponownie!",
-                style = MaterialTheme.typography.headlineSmall
+                text = "🗺️",
+                style = MaterialTheme.typography.displayLarge,
+                fontSize = 56.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.app_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.demo_version_info),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Witaj ponownie!",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Zaloguj się do swojego Dziennika Podróży",
                 style = MaterialTheme.typography.bodyMedium,

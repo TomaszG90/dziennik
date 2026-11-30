@@ -5,6 +5,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -37,13 +38,14 @@ class TripRepository(
         return if (!token.isNullOrBlank()) "Bearer $token" else ""
     }
 
-    suspend fun getTrips(): List<TripDto> {
+    suspend fun getTrips(page: Int = 1): TripsListResponseDto {
         val response = client.get("${apiConfig.baseUrl}/trips") {
             header(HttpHeaders.Authorization, getAuthTokenHeader())
+            parameter("page", page)
         }
 
         if (response.status.isSuccess()) {
-            return response.body<TripsListResponseDto>().data
+            return response.body<TripsListResponseDto>()
         }
 
         handleErrorResponse(response)
@@ -96,6 +98,18 @@ class TripRepository(
 
         if (response.status.isSuccess()) {
             return
+        }
+
+        handleErrorResponse(response)
+    }
+
+    suspend fun getTripPoints(tripId: Int): List<pl.dziennikpodrozy.mobile.data.remote.dto.TripPointDto> {
+        val response = client.get("${apiConfig.baseUrl}/trips/$tripId/points") {
+            header(HttpHeaders.Authorization, getAuthTokenHeader())
+        }
+
+        if (response.status.isSuccess()) {
+            return response.body<pl.dziennikpodrozy.mobile.data.remote.dto.TripPointsListResponseDto>().data
         }
 
         handleErrorResponse(response)

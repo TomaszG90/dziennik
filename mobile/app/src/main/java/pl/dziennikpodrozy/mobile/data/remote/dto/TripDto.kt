@@ -1,5 +1,6 @@
 package pl.dziennikpodrozy.mobile.data.remote.dto
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -10,7 +11,8 @@ data class TripDto(
     val end_date: String? = null,
     val description: String? = null,
     val created_at: String? = null,
-    val updated_at: String? = null
+    val updated_at: String? = null,
+    @SerialName("is_guest") val isGuest: Boolean = false
 )
 
 @Serializable
@@ -36,5 +38,12 @@ data class TripResponseDto(
 
 @Serializable
 data class TripsListResponseDto(
-    val data: List<TripDto>
+    val data: List<TripDto>,
+    val meta: TripsPageMeta
+)
+
+@Serializable
+data class TripsPageMeta(
+    @SerialName("current_page") val currentPage: Int,
+    @SerialName("last_page") val lastPage: Int
 )

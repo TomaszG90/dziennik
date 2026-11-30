@@ -1,45 +1,66 @@
 package pl.dziennikpodrozy.mobile.ui.home
 
 import android.content.res.Configuration
+import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
+import coil.compose.AsyncImage
+import pl.dziennikpodrozy.mobile.R
+import pl.dziennikpodrozy.mobile.ui.navigation.AppDrawerScaffold
+import pl.dziennikpodrozy.mobile.ui.navigation.Screen
 import pl.dziennikpodrozy.mobile.ui.theme.DziennikPodrozyTheme
 
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
+    navController: NavHostController,
     onNavigateToTrips: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onLoggedOut: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showAvatarDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.isLoggedOut) {
         if (uiState.isLoggedOut) {
@@ -47,64 +68,105 @@ fun HomeScreen(
         }
     }
 
+    if (showAvatarDialog) {
+        AlertDialog(
+            onDismissRequest = { showAvatarDialog = false },
+            title = { Text("Wybierz awatar") },
+            text = {
+                val baseUrl = uiState.apiBaseUrl.substringBefore("/api")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Wybierz nowy awatar z dostępnych opcji:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    val avatars = (1..10).map { "$it.png" }
+                    val chunks = avatars.chunked(3)
+                    for (chunk in chunks) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround
+                        ) {
+                            for (avatarFile in chunk) {
+                                val optionUrl = "$baseUrl/avatars/$avatarFile"
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .clickable {
+                                            viewModel.updateAvatar(avatarFile)
+                                            showAvatarDialog = false
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = optionUrl,
+                                        contentDescription = avatarFile,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop,
+                                        placeholder = painterResource(id = android.R.drawable.ic_menu_gallery),
+                                        error = painterResource(id = android.R.drawable.ic_menu_report_image)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAvatarDialog = false }) {
+                    Text("Anuluj")
+                }
+            }
+        )
+    }
+
     HomeContent(
         uiState = uiState,
+        navController = navController,
+        onLogout = { viewModel.logout() },
+        onOpenAvatarDialog = { showAvatarDialog = true },
         onNavigateToTrips = onNavigateToTrips,
         onNavigateToAbout = onNavigateToAbout,
-        onLogoutClick = { viewModel.logout() },
         modifier = modifier
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
     uiState: HomeUiState,
+    navController: NavHostController,
+    onLogout: () -> Unit,
+    onOpenAvatarDialog: () -> Unit,
     onNavigateToTrips: () -> Unit,
     onNavigateToAbout: () -> Unit,
-    onLogoutClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(uiState.appName) },
-                actions = {
-                    TextButton(
-                        onClick = onLogoutClick,
-                        enabled = !uiState.isLoggingOut
-                    ) {
-                        if (uiState.isLoggingOut) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = "Wyloguj",
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            )
-        },
+    AppDrawerScaffold(
+        title = stringResource(R.string.menu_profile),
+        currentRoute = Screen.Home.route,
+        navController = navController,
+        onLogout = onLogout,
         modifier = modifier
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (uiState.logoutError != null) {
+            uiState.logoutError?.let { logoutError ->
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -115,37 +177,163 @@ fun HomeContent(
                         .padding(bottom = 16.dp)
                 ) {
                     Text(
-                        text = uiState.logoutError,
+                        text = logoutError,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
             }
 
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Środowisko API:",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = uiState.apiBaseUrl,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+            if (uiState.isLoadingUser) {
+                CircularProgressIndicator(modifier = Modifier.padding(16.dp))
+            } else {
+                uiState.userError?.let { userError ->
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp)
+                    ) {
+                        Text(
+                            text = userError,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            uiState.user?.let { user ->
+                val avatarUrl = remember(user.avatar_path, uiState.apiBaseUrl) {
+                    val path = user.avatar_path.orEmpty()
+                    val baseUrl = uiState.apiBaseUrl.substringBefore("/api")
+                    val url = when {
+                        path.isBlank() -> null
+                        path.startsWith("http://") || path.startsWith("https://") -> path
+                        path.startsWith("/") -> "$baseUrl$path"
+                        path.startsWith("avatars/") -> "$baseUrl/$path"
+                        path.startsWith("storage/") -> "$baseUrl/$path"
+                        else -> "$baseUrl/avatars/$path"
+                    }
+                    Log.d("AvatarDebug", "avatar_path: $path, baseUrl: $baseUrl, resolvedUrl: $url")
+                    url
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .clickable { onOpenAvatarDialog() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!avatarUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = avatarUrl,
+                                    contentDescription = "Avatar",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                    placeholder = painterResource(id = android.R.drawable.ic_menu_gallery),
+                                    error = painterResource(id = android.R.drawable.ic_menu_report_image)
+                                )
+                            } else {
+                                Text(
+                                    text = user.name.take(2).uppercase(),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = user.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = user.email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(onClick = onOpenAvatarDialog) {
+                            Text("Zmień awatar")
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Informacje publiczne profilu",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        if (!user.first_name.isNullOrBlank() || !user.last_name.isNullOrBlank()) {
+                            ProfileInfoRow(
+                                label = "Imię i nazwisko",
+                                value = "${user.first_name.orEmpty()} ${user.last_name.orEmpty()}".trim()
+                            )
+                        }
+                        if (!user.city.isNullOrBlank()) {
+                            ProfileInfoRow(label = "Miasto", value = user.city)
+                        }
+                        if (!user.birth_date.isNullOrBlank()) {
+                            ProfileInfoRow(label = "Data urodzenia", value = user.birth_date)
+                        }
+                        if (!user.profile_visibility.isNullOrBlank()) {
+                            ProfileInfoRow(label = "Widoczność profilu", value = user.profile_visibility)
+                        }
+                        if (!user.created_at.isNullOrBlank()) {
+                            ProfileInfoRow(
+                                label = "Data rejestracji",
+                                value = user.created_at.substringBefore("T")
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = onNavigateToTrips,
@@ -153,7 +341,7 @@ fun HomeContent(
                     .fillMaxWidth()
                     .height(50.dp)
             ) {
-                Text(text = "Moje podróże")
+                Text(text = stringResource(R.string.menu_trips))
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -168,16 +356,36 @@ fun HomeContent(
     }
 }
 
+@Composable
+fun ProfileInfoRow(label: String, value: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
 @Preview(name = "Light Mode", showBackground = true)
 @Preview(name = "Dark Mode", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun HomeScreenPreview() {
     DziennikPodrozyTheme {
         HomeContent(
-            uiState = HomeUiState(
-                appName = "Dziennik Podróży",
-                apiBaseUrl = "https://dziennik-production.up.railway.app/api"
-            ),
+            uiState = HomeUiState(appName = "Dziennik Podróży"),
+            navController = rememberNavController(),
+            onLogout = {},
+            onOpenAvatarDialog = {},
             onNavigateToTrips = {},
             onNavigateToAbout = {}
         )

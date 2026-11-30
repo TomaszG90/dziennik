@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Dziennik Podróży</string>
+    <string name="app_title">Dziennik podróży</string>
+    <string name="demo_version_info">Wersja demonstracyjna projektu studenckiego 2026</string>
+    <string name="menu_profile">Profil użytkownika</string>
+    <string name="menu_search_friends">Szukaj znajomych</string>
+    <string name="menu_trips">Lista podróży</string>
+    <string name="menu_calendar">Kalendarz</string>
+    <string name="menu_settings">Ustawienia</string>
+    <string name="menu_logout">Wyloguj</string>
+    <string name="back_button">← Wstecz</string>
+    <string name="placeholder_content">Funkcja w przygotowaniu</string>
+</resources>
