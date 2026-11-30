@@ -35,6 +35,7 @@ import pl.dziennikpodrozy.mobile.ui.theme.DziennikPodrozyTheme
 fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToTrips: () -> Unit,
+    onNavigateToProfile: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onLoggedOut: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -50,6 +51,7 @@ fun HomeScreen(
     HomeContent(
         uiState = uiState,
         onNavigateToTrips = onNavigateToTrips,
+        onNavigateToProfile = onNavigateToProfile,
         onNavigateToAbout = onNavigateToAbout,
         onLogoutClick = { viewModel.logout() },
         modifier = modifier
@@ -61,6 +63,7 @@ fun HomeScreen(
 fun HomeContent(
     uiState: HomeUiState,
     onNavigateToTrips: () -> Unit,
+    onNavigateToProfile: () -> Unit,
     onNavigateToAbout: () -> Unit,
     onLogoutClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -159,6 +162,15 @@ fun HomeContent(
             Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedButton(
+                onClick = onNavigateToProfile,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(text = "Mój profil")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
                 onClick = onNavigateToAbout,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -179,6 +191,7 @@ private fun HomeScreenPreview() {
                 apiBaseUrl = "https://dziennik-production.up.railway.app/api"
             ),
             onNavigateToTrips = {},
+            onNavigateToProfile = {},
             onNavigateToAbout = {}
         )
     }

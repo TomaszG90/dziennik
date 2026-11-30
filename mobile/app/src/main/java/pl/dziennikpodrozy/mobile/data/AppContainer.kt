@@ -1,4 +1,4 @@
-package pl.dziennikpodrozy.mobile.data
+﻿package pl.dziennikpodrozy.mobile.data
 
 import android.content.Context
 import io.ktor.client.HttpClient
@@ -6,6 +6,7 @@ import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.remote.ApiClient
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
+import pl.dziennikpodrozy.mobile.data.repository.ProfileRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.data.session.SecureTokenStorage
 import pl.dziennikpodrozy.mobile.data.session.SessionManager
@@ -18,6 +19,7 @@ interface AppContainer {
     val authRepository: AuthRepository
     val tripRepository: TripRepository
     val placeRepository: PlaceRepository
+    val profileRepository: ProfileRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -34,5 +36,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
     override val placeRepository: PlaceRepository by lazy {
         PlaceRepository(httpClient, apiConfig, sessionStore)
+    }
+    override val profileRepository: ProfileRepository by lazy {
+        ProfileRepository(httpClient, apiConfig, sessionStore)
     }
 }

@@ -33,6 +33,7 @@ import androidx.navigation.navArgument
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
+import pl.dziennikpodrozy.mobile.data.repository.ProfileRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.ui.auth.LoginScreen
 import pl.dziennikpodrozy.mobile.ui.auth.LoginViewModel
@@ -43,6 +44,8 @@ import pl.dziennikpodrozy.mobile.ui.auth.RegisterViewModel
 import pl.dziennikpodrozy.mobile.ui.auth.ResetPasswordScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeViewModel
+import pl.dziennikpodrozy.mobile.ui.profile.ProfileScreen
+import pl.dziennikpodrozy.mobile.ui.profile.ProfileViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.PlaceFormScreen
 import pl.dziennikpodrozy.mobile.ui.trips.PlaceFormViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripDetailsScreen
@@ -61,6 +64,7 @@ sealed class Screen(val route: String) {
             "reset-password?email=${Uri.encode(email)}&token=${Uri.encode(token)}"
     }
     data object Home : Screen("home")
+    data object Profile : Screen("profile")
     data object Trips : Screen("trips")
     data object TripDetails : Screen("trips/{tripId}") {
         fun createRoute(tripId: Int): String = "trips/$tripId"
@@ -84,7 +88,8 @@ fun AppNavGraph(
     tripRepository: TripRepository? = null,
     apiConfig: ApiConfig = ApiConfig(),
     navController: NavHostController = rememberNavController(),
-    placeRepository: PlaceRepository? = null
+    placeRepository: PlaceRepository? = null,
+    profileRepository: ProfileRepository? = null
 ) {
     val startDestination = remember(authRepository) {
         if (authRepository.hasActiveSession()) Screen.Home.route else Screen.Login.route
@@ -188,6 +193,7 @@ fun AppNavGraph(
             HomeScreen(
                 viewModel = viewModel,
                 onNavigateToTrips = { navController.navigate(Screen.Trips.route) },
+                onNavigateToProfile = { navController.navigate(Screen.Profile.route) },
                 onNavigateToAbout = { navController.navigate(Screen.About.route) },
                 onLoggedOut = {
                     navController.navigate(Screen.Login.route) {
@@ -302,6 +308,17 @@ fun AppNavGraph(
                 )
             }
         }
+        composable(Screen.Profile.route) {
+            if (profileRepository != null) {
+                val viewModel: ProfileViewModel = viewModel(
+                    factory = ProfileViewModel.provideFactory(profileRepository)
+                )
+                ProfileScreen(
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+        }
         composable(Screen.About.route) {
             AboutScreen(
                 onNavigateBack = { navController.popBackStack() }
@@ -345,7 +362,7 @@ fun AboutScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Dziennik Podróży — Android",
+                text = "Dziennik Podróży - Android",
                 style = MaterialTheme.typography.titleLarge
             )
             Spacer(modifier = Modifier.height(12.dp))
