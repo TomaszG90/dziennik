@@ -22,12 +22,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,10 +50,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import pl.dziennikpodrozy.mobile.R
+import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateProfileRequestDto
 import pl.dziennikpodrozy.mobile.ui.navigation.AppDrawerScaffold
 import pl.dziennikpodrozy.mobile.ui.navigation.Screen
 import pl.dziennikpodrozy.mobile.ui.theme.DziennikPodrozyTheme
@@ -61,6 +73,8 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAvatarDialog by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showPrivacyInfoDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.isLoggedOut) {
         if (uiState.isLoggedOut) {
@@ -68,10 +82,43 @@ fun HomeScreen(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.loadUserProfile()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     if (showAvatarDialog) {
         AlertDialog(
-            onDismissRequest = { showAvatarDialog = false },
-            title = { Text("Wybierz awatar") },
+            onDismissRequest = {
+                viewModel.loadUserProfile()
+                showAvatarDialog = false
+            },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Wybierz awatar")
+                    IconButton(onClick = {
+                        viewModel.loadUserProfile()
+                        showAvatarDialog = false
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Zamknij wybór awatara"
+                        )
+                    }
+                }
+            },
             text = {
                 val baseUrl = uiState.apiBaseUrl.substringBefore("/api")
                 Column(
@@ -116,6 +163,7 @@ fun HomeScreen(
                                         error = painterResource(id = android.R.drawable.ic_menu_report_image)
                                     )
                                 }
+
                             }
                         }
                     }
@@ -129,11 +177,154 @@ fun HomeScreen(
         )
     }
 
+    if (showPrivacyInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyInfoDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text("Ustawienia prywatności") },
+            text = {
+                Text(
+                    text = "Ustawienia prywatności możesz zmienić w menu → Ustawienia → Prywatność.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyInfoDialog = false }) {
+                    Text("Rozumiem")
+                }
+            }
+        )
+    }
+
+    uiState.user?.let { user ->
+        if (showEditProfileDialog) {
+            var name by remember(user.id) { mutableStateOf(user.name) }
+            var firstName by remember(user.id) { mutableStateOf(user.first_name.orEmpty()) }
+            var lastName by remember(user.id) { mutableStateOf(user.last_name.orEmpty()) }
+            var city by remember(user.id) { mutableStateOf(user.city.orEmpty()) }
+            var birthDate by remember(user.id) { mutableStateOf(user.birth_date.orEmpty()) }
+            var isPublic by remember(user.id) {
+                mutableStateOf(user.profile_visibility != "private")
+            }
+
+            AlertDialog(
+                onDismissRequest = {
+                    viewModel.loadUserProfile()
+                    showEditProfileDialog = false
+                },
+                title = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Edytuj profil")
+                        IconButton(onClick = {
+                            viewModel.loadUserProfile()
+                            showEditProfileDialog = false
+                        }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Zamknij edycję profilu"
+                            )
+                        }
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Nazwa użytkownika") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = firstName,
+                            onValueChange = { firstName = it },
+                            label = { Text("Imię") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = lastName,
+                            onValueChange = { lastName = it },
+                            label = { Text("Nazwisko") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = city,
+                            onValueChange = { city = it },
+                            label = { Text("Miasto") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = birthDate,
+                            onValueChange = { birthDate = it },
+                            label = { Text("Data urodzenia (RRRR-MM-DD)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (isPublic) "Profil publiczny" else "Profil prywatny",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Switch(
+                                checked = isPublic,
+                                onCheckedChange = { isPublic = it }
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.updateProfile(
+                            UpdateProfileRequestDto(
+                                name = name.trim(),
+                                first_name = firstName.trim().ifBlank { null },
+                                last_name = lastName.trim().ifBlank { null },
+                                city = city.trim().ifBlank { null },
+                                birth_date = birthDate.trim().ifBlank { null },
+                                profile_visibility = if (isPublic) "public" else "private"
+                            )
+                        )
+                        showEditProfileDialog = false
+                    }) {
+                        Text("Zapisz")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEditProfileDialog = false }) {
+                        Text("Anuluj")
+                    }
+                }
+            )
+        }
+    }
+
     HomeContent(
         uiState = uiState,
         navController = navController,
         onLogout = { viewModel.logout() },
         onOpenAvatarDialog = { showAvatarDialog = true },
+        onEditProfile = { showEditProfileDialog = true },
+        onPrivacyInfoClick = { showPrivacyInfoDialog = true },
         onNavigateToTrips = onNavigateToTrips,
         onNavigateToAbout = onNavigateToAbout,
         modifier = modifier
@@ -146,6 +337,8 @@ fun HomeContent(
     navController: NavHostController,
     onLogout: () -> Unit,
     onOpenAvatarDialog: () -> Unit,
+    onEditProfile: () -> Unit,
+    onPrivacyInfoClick: () -> Unit,
     onNavigateToTrips: () -> Unit,
     onNavigateToAbout: () -> Unit,
     modifier: Modifier = Modifier
@@ -207,7 +400,7 @@ fun HomeContent(
             }
 
             uiState.user?.let { user ->
-                val avatarUrl = remember(user.avatar_path, uiState.apiBaseUrl) {
+                val avatarUrl = remember(user.avatar_path, user.updated_at, uiState.apiBaseUrl) {
                     val path = user.avatar_path.orEmpty()
                     val baseUrl = uiState.apiBaseUrl.substringBefore("/api")
                     val url = when {
@@ -219,7 +412,9 @@ fun HomeContent(
                         else -> "$baseUrl/avatars/$path"
                     }
                     Log.d("AvatarDebug", "avatar_path: $path, baseUrl: $baseUrl, resolvedUrl: $url")
-                    url
+                    url?.let { resolved ->
+                        "$resolved?v=${user.updated_at.orEmpty()}"
+                    }
                 }
 
                 Card(
@@ -281,6 +476,9 @@ fun HomeContent(
                         TextButton(onClick = onOpenAvatarDialog) {
                             Text("Zmień awatar")
                         }
+                        OutlinedButton(onClick = onEditProfile) {
+                            Text("Edytuj profil")
+                        }
                     }
                 }
 
@@ -300,12 +498,30 @@ fun HomeContent(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "Informacje publiczne profilu",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Informacje publiczne profilu",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(
+                                onClick = onPrivacyInfoClick,
+                                modifier = Modifier
+                                    .padding(start = 4.dp)
+                                    .size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = "Informacja o ustawieniach prywatności",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
 
                         if (!user.first_name.isNullOrBlank() || !user.last_name.isNullOrBlank()) {
@@ -386,6 +602,8 @@ private fun HomeScreenPreview() {
             navController = rememberNavController(),
             onLogout = {},
             onOpenAvatarDialog = {},
+            onEditProfile = {},
+            onPrivacyInfoClick = {},
             onNavigateToTrips = {},
             onNavigateToAbout = {}
         )

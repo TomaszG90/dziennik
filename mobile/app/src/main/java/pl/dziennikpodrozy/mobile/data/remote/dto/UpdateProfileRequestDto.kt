@@ -10,5 +10,6 @@ data class UpdateProfileRequestDto(
     val city: String? = null,
     val birth_date: String? = null,
     val avatar_path: String? = null,
-    val profile_visibility: String? = null
+    val profile_visibility: String? = null,
+    val privacy_settings: Map<String, Boolean>? = null
 )

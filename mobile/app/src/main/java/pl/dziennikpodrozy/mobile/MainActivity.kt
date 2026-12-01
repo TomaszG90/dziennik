@@ -1,6 +1,9 @@
 package pl.dziennikpodrozy.mobile
 
 import android.os.Bundle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import coil.Coil
@@ -9,12 +12,18 @@ import okhttp3.OkHttpClient
 import pl.dziennikpodrozy.mobile.data.DefaultAppContainer
 import pl.dziennikpodrozy.mobile.ui.navigation.AppNavGraph
 import pl.dziennikpodrozy.mobile.ui.theme.DziennikPodrozyTheme
+import pl.dziennikpodrozy.mobile.ui.theme.ThemeMode
 
 class MainActivity : ComponentActivity() {
     private val appContainer by lazy { DefaultAppContainer(applicationContext) }
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val preferences = getSharedPreferences("dziennik_settings", MODE_PRIVATE)
+        themeMode = ThemeMode.entries.firstOrNull {
+            it.key == preferences.getString("theme_mode", ThemeMode.SYSTEM.key)
+        } ?: ThemeMode.SYSTEM
 
         val okHttpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -37,13 +46,24 @@ class MainActivity : ComponentActivity() {
         Coil.setImageLoader(imageLoader)
 
         setContent {
-            DziennikPodrozyTheme {
+            DziennikPodrozyTheme(
+                darkTheme = when (themeMode) {
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                    ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+                }
+            ) {
                 AppNavGraph(
                     authRepository = appContainer.authRepository,
                     tripRepository = appContainer.tripRepository,
                     placeRepository = appContainer.placeRepository,
                     legRepository = appContainer.legRepository,
-                    apiConfig = appContainer.apiConfig
+                    apiConfig = appContainer.apiConfig,
+                    themeMode = themeMode,
+                    onThemeModeChange = { mode ->
+                        themeMode = mode
+                        preferences.edit().putString("theme_mode", mode.key).apply()
+                    }
                 )
             }
         }
