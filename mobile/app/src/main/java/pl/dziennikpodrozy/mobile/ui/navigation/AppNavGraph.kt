@@ -15,8 +15,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -74,12 +76,15 @@ import pl.dziennikpodrozy.mobile.ui.auth.RegisterViewModel
 import pl.dziennikpodrozy.mobile.ui.auth.ResetPasswordScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeViewModel
+import pl.dziennikpodrozy.mobile.ui.settings.PrivacyScreen
+import pl.dziennikpodrozy.mobile.ui.settings.SettingsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripPointsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripPointsViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripsViewModel
+import pl.dziennikpodrozy.mobile.ui.theme.ThemeMode
 
 sealed class Screen(val route: String) {
     data object Welcome : Screen("welcome")
@@ -91,8 +96,10 @@ sealed class Screen(val route: String) {
             "reset-password?email=${Uri.encode(email)}&token=${Uri.encode(token)}"
     }
     data object Home : Screen("home")
+    data object Friends : Screen("friends")
     data object SearchFriends : Screen("friends/search")
     data object Trips : Screen("trips")
+    data object Statistics : Screen("statistics")
     data object TripDetails : Screen("trips/{tripId}") {
         fun createRoute(tripId: Int): String = "trips/$tripId"
     }
@@ -113,6 +120,7 @@ sealed class Screen(val route: String) {
     }
     data object Calendar : Screen("calendar")
     data object Settings : Screen("settings")
+    data object Privacy : Screen("settings/privacy")
     data object About : Screen("about")
 }
 
@@ -172,6 +180,22 @@ fun AppDrawerScaffold(
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
                 NavigationDrawerItem(
+                    label = { Text(stringResource(R.string.menu_friends)) },
+                    selected = currentRoute == Screen.Friends.route,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        if (currentRoute != Screen.Friends.route) {
+                            navController.navigate(Screen.Friends.route) {
+                                popUpTo(Screen.Home.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    icon = { Icon(Icons.Default.Group, contentDescription = null) },
+                    colors = itemColors,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
                     label = { Text(stringResource(R.string.menu_search_friends)) },
                     selected = currentRoute == Screen.SearchFriends.route,
                     onClick = {
@@ -200,6 +224,22 @@ fun AppDrawerScaffold(
                         }
                     },
                     icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                    colors = itemColors,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
+                    label = { Text(stringResource(R.string.menu_statistics)) },
+                    selected = currentRoute == Screen.Statistics.route,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        if (currentRoute != Screen.Statistics.route) {
+                            navController.navigate(Screen.Statistics.route) {
+                                popUpTo(Screen.Home.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    icon = { Icon(Icons.Default.BarChart, contentDescription = null) },
                     colors = itemColors,
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
@@ -298,7 +338,9 @@ fun AppNavGraph(
     apiConfig: ApiConfig = ApiConfig(),
     navController: NavHostController = rememberNavController(),
     placeRepository: pl.dziennikpodrozy.mobile.data.repository.PlaceRepository? = null,
-    legRepository: pl.dziennikpodrozy.mobile.data.repository.LegRepository? = null
+    legRepository: pl.dziennikpodrozy.mobile.data.repository.LegRepository? = null,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
     val startDestination = remember(authRepository) {
         if (authRepository.hasActiveSession()) Screen.Home.route else Screen.Welcome.route
@@ -423,10 +465,42 @@ fun AppNavGraph(
                 }
             )
         }
+        composable(Screen.Friends.route) {
+            PlaceholderScreen(
+                title = stringResource(R.string.menu_friends),
+                currentRoute = Screen.Friends.route,
+                navController = navController,
+                onLogout = {
+                    scope.launch {
+                        authRepository.logout()
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            )
+        }
         composable(Screen.SearchFriends.route) {
             PlaceholderScreen(
                 title = stringResource(R.string.menu_search_friends),
                 currentRoute = Screen.SearchFriends.route,
+                navController = navController,
+                onLogout = {
+                    scope.launch {
+                        authRepository.logout()
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            )
+        }
+        composable(Screen.Statistics.route) {
+            PlaceholderScreen(
+                title = stringResource(R.string.menu_statistics),
+                currentRoute = Screen.Statistics.route,
                 navController = navController,
                 onLogout = {
                     scope.launch {
@@ -456,9 +530,28 @@ fun AppNavGraph(
             )
         }
         composable(Screen.Settings.route) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_settings),
-                currentRoute = Screen.Settings.route,
+            SettingsScreen(
+                navController = navController,
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                onPrivacyClick = { navController.navigate(Screen.Privacy.route) },
+                onLogout = {
+                    scope.launch {
+                        authRepository.logout()
+                        navController.navigate(Screen.Login.route) {
+                            popUpTo(navController.graph.id) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            )
+        }
+        composable(Screen.Privacy.route) {
+            val viewModel: HomeViewModel = viewModel(
+                factory = HomeViewModel.provideFactory(apiConfig, authRepository)
+            )
+            PrivacyScreen(
+                viewModel = viewModel,
                 navController = navController,
                 onLogout = {
                     scope.launch {

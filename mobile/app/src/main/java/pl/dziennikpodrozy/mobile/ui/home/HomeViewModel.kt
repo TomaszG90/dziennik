@@ -65,15 +65,35 @@ class HomeViewModel(
         _uiState.update { it.copy(isLoadingUser = true, userError = null) }
         return viewModelScope.launch(dispatcher) {
             try {
-                val updatedUser = authRepository.updateProfile(
+                authRepository.updateProfile(
                     UpdateProfileRequestDto(avatar_path = avatarPath)
                 )
+                val updatedUser = authRepository.getCurrentUser()
                 _uiState.update { it.copy(isLoadingUser = false, user = updatedUser) }
             } catch (exception: Exception) {
                 _uiState.update {
                     it.copy(
                         isLoadingUser = false,
                         userError = exception.message ?: "Nie udało się zaktualizować awatara."
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateProfile(request: UpdateProfileRequestDto): Job? {
+        if (authRepository == null) return null
+        _uiState.update { it.copy(isLoadingUser = true, userError = null) }
+        return viewModelScope.launch(dispatcher) {
+            try {
+                authRepository.updateProfile(request)
+                val updatedUser = authRepository.getCurrentUser()
+                _uiState.update { it.copy(isLoadingUser = false, user = updatedUser) }
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingUser = false,
+                        userError = exception.message ?: "Nie udało się zaktualizować profilu."
                     )
                 }
             }

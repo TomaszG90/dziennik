@@ -47,6 +47,12 @@ private val LightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
+enum class ThemeMode(val key: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark")
+}
+
 @Composable
 fun DziennikPodrozyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
