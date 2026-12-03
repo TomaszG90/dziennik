@@ -38,14 +38,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -63,6 +66,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import pl.dziennikpodrozy.mobile.R
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
@@ -347,6 +351,39 @@ fun AppNavGraph(
         if (authRepository.hasActiveSession()) Screen.Home.route else Screen.Welcome.route
     }
     val scope = rememberCoroutineScope()
+    var isLoggingOut by remember { mutableStateOf(false) }
+    var showLogoutError by remember { mutableStateOf(false) }
+    val onLogout: () -> Unit = {
+        if (!isLoggingOut) {
+            isLoggingOut = true
+            scope.launch {
+                try {
+                    authRepository.logout()
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (_: Exception) {
+                    showLogoutError = true
+                } finally {
+                    isLoggingOut = false
+                }
+            }
+        }
+    }
+
+    if (showLogoutError) {
+        AlertDialog(
+            onDismissRequest = { showLogoutError = false },
+            title = { Text("Błąd wylogowania") },
+            text = { Text("Nie udało się wyczyścić sesji. Spróbuj ponownie.") },
+            confirmButton = {
+                TextButton(onClick = { showLogoutError = false }) { Text("OK") }
+            }
+        )
+    }
 
     NavHost(
         navController = navController,
@@ -458,12 +495,7 @@ fun AppNavGraph(
                 navController = navController,
                 onNavigateToTrips = { navController.navigate(Screen.Trips.route) },
                 onNavigateToAbout = { navController.navigate(Screen.About.route) },
-                onLoggedOut = {
-                    navController.navigate(Screen.Login.route) {
-                        popUpTo(navController.graph.id) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.Friends.route) {
@@ -471,15 +503,7 @@ fun AppNavGraph(
                 title = stringResource(R.string.menu_friends),
                 currentRoute = Screen.Friends.route,
                 navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.SearchFriends.route) {
@@ -487,15 +511,7 @@ fun AppNavGraph(
                 title = stringResource(R.string.menu_search_friends),
                 currentRoute = Screen.SearchFriends.route,
                 navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.Statistics.route) {
@@ -503,15 +519,7 @@ fun AppNavGraph(
                 title = stringResource(R.string.menu_statistics),
                 currentRoute = Screen.Statistics.route,
                 navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.Calendar.route) {
@@ -519,15 +527,7 @@ fun AppNavGraph(
                 title = stringResource(R.string.menu_calendar),
                 currentRoute = Screen.Calendar.route,
                 navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.Settings.route) {
@@ -536,15 +536,7 @@ fun AppNavGraph(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
                 onPrivacyClick = { navController.navigate(Screen.Privacy.route) },
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.Privacy.route) {
@@ -554,15 +546,7 @@ fun AppNavGraph(
             PrivacyScreen(
                 viewModel = viewModel,
                 navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onLogout = onLogout
             )
         }
         composable(Screen.Trips.route) {
@@ -591,15 +575,7 @@ fun AppNavGraph(
                         navController.navigate(destination)
                     },
                     navController = navController,
-                    onLogout = {
-                        scope.launch {
-                            authRepository.logout()
-                            navController.navigate(Screen.Login.route) {
-                                popUpTo(navController.graph.id) { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        }
-                    }
+                    onLogout = onLogout
                 )
             }
         }

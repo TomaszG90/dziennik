@@ -9,6 +9,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import java.io.IOException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -158,6 +160,43 @@ class AuthRepositoryTest {
             assertEquals(null, sessionStore.getToken())
         } finally {
             client.close()
+        }
+    }
+
+    @Test
+    fun `offline logout still clears the local session`() = runTest {
+        val sessionStore = FakeSessionStore("test-token")
+        val config = ApiConfig("https://example.test/api/v1")
+        var tokenAtRequest: String? = "unset"
+        HttpClient(MockEngine {
+            tokenAtRequest = sessionStore.getToken()
+            throw IOException("Offline")
+        }).use { client ->
+            val repository = AuthRepository(client, config, sessionStore)
+            repository.logout()
+            assertEquals(null, tokenAtRequest)
+            assertFalse(repository.isAuthenticated.value)
+        }
+    }
+
+    @Test
+    fun `failed server revocation keeps the local session signed out`() = runTest {
+        val sessionStore = FakeSessionStore("test-token")
+        HttpClient(MockEngine { respond("{}", HttpStatusCode.InternalServerError) }).use { client ->
+            val repository = AuthRepository(client, ApiConfig("https://example.test/api/v1"), sessionStore)
+            repository.logout()
+            assertEquals(null, sessionStore.getToken())
+            assertFalse(repository.isAuthenticated.value)
+        }
+    }
+
+    @Test
+    fun `logout returns when the server does not respond`() = runTest {
+        val sessionStore = FakeSessionStore("test-token")
+        HttpClient(MockEngine { awaitCancellation() }).use { client ->
+            val repository = AuthRepository(client, ApiConfig("https://example.test/api/v1"), sessionStore)
+            repository.logout()
+            assertFalse(repository.isAuthenticated.value)
         }
     }
 

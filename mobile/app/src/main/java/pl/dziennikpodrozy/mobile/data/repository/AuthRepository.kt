@@ -11,7 +11,9 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
@@ -206,30 +208,20 @@ class AuthRepository(
     }
 
     suspend fun logout() {
-        val token = sessionManager.getToken() ?: return
+        val token = sessionManager.getToken()
+        sessionManager.clearSession()
+        if (token.isNullOrBlank()) return
 
-        val response = try {
-            client.post("${apiConfig.baseUrl}/auth/logout") {
-                header(
-                    io.ktor.http.HttpHeaders.Authorization,
-                    "Bearer $token"
-                )
+        try {
+            withTimeoutOrNull(5_000) {
+                client.post("${apiConfig.baseUrl}/auth/logout") {
+                    header(io.ktor.http.HttpHeaders.Authorization, "Bearer $token")
+                }
             }
-        } finally {
-            sessionManager.clearSession()
-        }
-
-        if (!response.status.isSuccess() && response.status.value != 401) {
-            val error = try {
-                Json.decodeFromString<ApiError>(response.bodyAsText())
-            } catch (_: SerializationException) {
-                null
-            }
-
-            throw ApiExceptionMapper.map(
-                statusCode = response.status.value,
-                error = error
-            )
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (_: Exception) {
+            // Local logout is complete even if the server could not revoke the token.
         }
     }
 }

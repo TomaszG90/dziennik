@@ -70,7 +70,7 @@ fun HomeScreen(
     navController: NavHostController,
     onNavigateToTrips: () -> Unit,
     onNavigateToAbout: () -> Unit,
-    onLoggedOut: () -> Unit = {},
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -82,12 +82,6 @@ fun HomeScreen(
         if (uiState.profileSaved) {
             showEditProfileDialog = false
             viewModel.resetProfileSaveResult()
-        }
-    }
-
-    LaunchedEffect(uiState.isLoggedOut) {
-        if (uiState.isLoggedOut) {
-            onLoggedOut()
         }
     }
 
@@ -347,7 +341,7 @@ fun HomeScreen(
     HomeContent(
         uiState = uiState,
         navController = navController,
-        onLogout = { viewModel.logout() },
+        onLogout = onLogout,
         onOpenAvatarDialog = { showAvatarDialog = true },
         onEditProfile = {
             viewModel.resetProfileSaveResult()
@@ -388,24 +382,6 @@ fun HomeContent(
             verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            uiState.logoutError?.let { logoutError ->
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp)
-                ) {
-                    Text(
-                        text = logoutError,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
-
             if (uiState.isLoadingUser) {
                 CircularProgressIndicator(modifier = Modifier.padding(16.dp))
             } else {

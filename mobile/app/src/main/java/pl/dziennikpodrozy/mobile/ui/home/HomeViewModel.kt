@@ -25,9 +25,6 @@ data class HomeUiState(
     val isLoadingUser: Boolean = false,
     val userError: String? = null,
     val isReady: Boolean = true,
-    val isLoggingOut: Boolean = false,
-    val isLoggedOut: Boolean = false,
-    val logoutError: String? = null,
     val isSavingProfile: Boolean = false,
     val profileSaved: Boolean = false,
     val profileSaveError: String? = null,
@@ -138,28 +135,6 @@ class HomeViewModel(
 
     fun resetProfileSaveResult() {
         _uiState.update { it.copy(profileSaved = false, profileSaveError = null, profileFieldErrors = emptyMap()) }
-    }
-
-    fun logout(): Job {
-        _uiState.update { it.copy(isLoggingOut = true, logoutError = null) }
-        return viewModelScope.launch(dispatcher) {
-            try {
-                authRepository?.logout()
-                _uiState.update {
-                    it.copy(
-                        isLoggingOut = false,
-                        isLoggedOut = true
-                    )
-                }
-            } catch (exception: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isLoggingOut = false,
-                        logoutError = exception.message ?: "Błąd podczas wylogowywania."
-                    )
-                }
-            }
-        }
     }
 
     companion object {
