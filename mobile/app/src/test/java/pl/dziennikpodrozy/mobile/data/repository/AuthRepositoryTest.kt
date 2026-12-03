@@ -2,8 +2,12 @@ package pl.dziennikpodrozy.mobile.data.repository
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -14,6 +18,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -126,21 +132,17 @@ class AuthRepositoryTest {
 
         var capturedAuthorization: String? = null
 
-        val client = HttpClient(
-            MockEngine { request ->
-                capturedAuthorization =
-                    request.headers[HttpHeaders.Authorization]
-
-                respond(
-                    content = """{"message":"Successfully logged out"}""",
-                    status = HttpStatusCode.OK,
-                    headers = headersOf(
-                        HttpHeaders.ContentType,
-                        ContentType.Application.Json.toString()
-                    )
+        val client = logoutClient { request ->
+            capturedAuthorization = request.headers[HttpHeaders.Authorization]
+            respond(
+                content = """{"message":"Successfully logged out"}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(
+                    HttpHeaders.ContentType,
+                    ContentType.Application.Json.toString()
                 )
-            }
-        )
+            )
+        }
 
         try {
             val repository = AuthRepository(
@@ -168,10 +170,10 @@ class AuthRepositoryTest {
         val sessionStore = FakeSessionStore("test-token")
         val config = ApiConfig("https://example.test/api/v1")
         var tokenAtRequest: String? = "unset"
-        HttpClient(MockEngine {
+        logoutClient {
             tokenAtRequest = sessionStore.getToken()
             throw IOException("Offline")
-        }).use { client ->
+        }.use { client ->
             val repository = AuthRepository(client, config, sessionStore)
             repository.logout()
             assertEquals(null, tokenAtRequest)
@@ -182,7 +184,7 @@ class AuthRepositoryTest {
     @Test
     fun `failed server revocation keeps the local session signed out`() = runTest {
         val sessionStore = FakeSessionStore("test-token")
-        HttpClient(MockEngine { respond("{}", HttpStatusCode.InternalServerError) }).use { client ->
+        logoutClient { respond("{}", HttpStatusCode.InternalServerError) }.use { client ->
             val repository = AuthRepository(client, ApiConfig("https://example.test/api/v1"), sessionStore)
             repository.logout()
             assertEquals(null, sessionStore.getToken())
@@ -193,12 +195,24 @@ class AuthRepositoryTest {
     @Test
     fun `logout returns when the server does not respond`() = runTest {
         val sessionStore = FakeSessionStore("test-token")
-        HttpClient(MockEngine { awaitCancellation() }).use { client ->
+        var requestStarted = false
+        logoutClient {
+            requestStarted = true
+            awaitCancellation()
+        }.use { client ->
             val repository = AuthRepository(client, ApiConfig("https://example.test/api/v1"), sessionStore)
             repository.logout()
+            assertTrue(requestStarted)
             assertFalse(repository.isAuthenticated.value)
         }
     }
+
+    private fun TestScope.logoutClient(
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
+    ): HttpClient = HttpClient(MockEngine(MockEngineConfig().apply {
+        dispatcher = StandardTestDispatcher(testScheduler)
+        addHandler(handler)
+    }))
 
     @Test
     fun `failed login does not save token`() = runTest {
