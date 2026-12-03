@@ -17,43 +17,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateProfileRequestDto
-import pl.dziennikpodrozy.mobile.ui.home.HomeViewModel
 import pl.dziennikpodrozy.mobile.ui.navigation.AppDrawerScaffold
 import pl.dziennikpodrozy.mobile.ui.navigation.Screen
 
 @Composable
-fun PrivacyScreen(
-    viewModel: HomeViewModel,
+internal fun PrivacyScreen(
+    viewModel: PrivacyViewModel,
     navController: NavHostController,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val privacyKeys = listOf(
-        "name" to "Nazwa użytkownika",
-        "email" to "Adres e-mail",
-        "firstName" to "Imię",
-        "lastName" to "Nazwisko",
-        "city" to "Miasto",
-        "birthDate" to "Data urodzenia",
-        "avatar" to "Awatar"
-    )
-    val privacy = remember(uiState.user?.id) {
-        mutableStateMapOf<String, Boolean>().apply {
-            val settings = uiState.user?.privacy_settings.orEmpty()
-            privacyKeys.forEach { (key, _) ->
-                put(key, settings[key] ?: true)
-            }
-        }
-    }
 
     AppDrawerScaffold(
         title = "Prywatność",
@@ -81,16 +60,21 @@ fun PrivacyScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            if (uiState.isLoadingUser) {
+            if (uiState.isBusy) {
                 CircularProgressIndicator()
             }
 
-            uiState.userError?.let { error ->
+            uiState.errorMessage?.let { error ->
                 Text(
                     text = error,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )
+                if (uiState.settings == null) {
+                    TextButton(onClick = viewModel::loadSettings) {
+                        Text("Spróbuj ponownie")
+                    }
+                }
             }
 
             Card(
@@ -103,19 +87,20 @@ fun PrivacyScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    privacyKeys.forEach { (key, label) ->
+                    PrivacyField.entries.forEach { field ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = label,
+                                text = field.label,
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Switch(
-                                checked = privacy[key] ?: true,
-                                onCheckedChange = { privacy[key] = it }
+                                checked = uiState.isVisible(field),
+                                onCheckedChange = { viewModel.setVisibility(field, it) },
+                                enabled = uiState.canEdit
                             )
                         }
                     }
@@ -123,13 +108,8 @@ fun PrivacyScreen(
             }
 
             TextButton(
-                onClick = {
-                    viewModel.updateProfile(
-                        UpdateProfileRequestDto(
-                            privacy_settings = privacy.toMap()
-                        )
-                    )
-                },
+                onClick = viewModel::saveSettings,
+                enabled = uiState.canSave,
                 modifier = Modifier.align(Alignment.End)
             ) {
                 Text("Zapisz ustawienia")

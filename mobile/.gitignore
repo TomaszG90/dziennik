@@ -6,4 +6,4 @@ captures/
 .cxx/
 *.iml
 .idea/
-test/
+/test/

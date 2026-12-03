@@ -77,6 +77,7 @@ import pl.dziennikpodrozy.mobile.ui.auth.ResetPasswordScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeViewModel
 import pl.dziennikpodrozy.mobile.ui.settings.PrivacyScreen
+import pl.dziennikpodrozy.mobile.ui.settings.PrivacyViewModel
 import pl.dziennikpodrozy.mobile.ui.settings.SettingsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormViewModel
@@ -547,8 +548,8 @@ fun AppNavGraph(
             )
         }
         composable(Screen.Privacy.route) {
-            val viewModel: HomeViewModel = viewModel(
-                factory = HomeViewModel.provideFactory(apiConfig, authRepository)
+            val viewModel: PrivacyViewModel = viewModel(
+                factory = PrivacyViewModel.provideFactory(authRepository)
             )
             PrivacyScreen(
                 viewModel = viewModel,
