@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -173,7 +174,7 @@ class TripRepositoryTest {
                 id = 10,
                 request = UpdateTripRequestDto(
                     name = "Zmieniona nazwa",
-                    end_date = "2026-12-28"
+                    end_date = JsonPrimitive("2026-12-28")
                 )
             )
 

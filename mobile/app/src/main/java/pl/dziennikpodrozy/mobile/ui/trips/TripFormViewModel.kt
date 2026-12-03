@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 import pl.dziennikpodrozy.mobile.data.remote.ApiException
 import pl.dziennikpodrozy.mobile.data.remote.dto.CreateTripRequestDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateTripRequestDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.TripDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.nullableTextPatch
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 
 data class TripFormUiState(
@@ -37,6 +39,7 @@ class TripFormViewModel(
 
     private val _uiState = MutableStateFlow(TripFormUiState(tripId = initialTripId))
     val uiState: StateFlow<TripFormUiState> = _uiState.asStateFlow()
+    private var loadedTrip: TripDto? = null
 
     init {
         if (initialTripId != null && initialTripId > 0) {
@@ -90,6 +93,7 @@ class TripFormViewModel(
         return viewModelScope.launch(dispatcher) {
             try {
                 val trip = tripRepository.getTrip(tripId)
+                loadedTrip = trip
                 _uiState.update {
                     it.copy(
                         isInitialLoading = false,
@@ -113,6 +117,7 @@ class TripFormViewModel(
 
     fun saveTrip(): Job {
         val currentState = _uiState.value
+        val originalTrip = loadedTrip
         val localFieldErrors = mutableMapOf<String, List<String>>()
 
         val nameTrimmed = currentState.name.trim()
@@ -156,8 +161,8 @@ class TripFormViewModel(
                         request = UpdateTripRequestDto(
                             name = nameTrimmed,
                             start_date = startDateTrimmed,
-                            end_date = endDateTrimmed.ifBlank { null },
-                            description = currentState.description.trim().ifBlank { null }
+                            end_date = nullableTextPatch(endDateTrimmed, originalTrip?.end_date),
+                            description = nullableTextPatch(currentState.description, originalTrip?.description)
                         )
                     )
                 } else {

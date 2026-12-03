@@ -2,6 +2,7 @@ package pl.dziennikpodrozy.mobile.data.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class TripDto(
@@ -27,8 +28,8 @@ data class CreateTripRequestDto(
 data class UpdateTripRequestDto(
     val name: String? = null,
     val start_date: String? = null,
-    val end_date: String? = null,
-    val description: String? = null
+    val end_date: JsonPrimitive? = null,
+    val description: JsonPrimitive? = null
 )
 
 @Serializable

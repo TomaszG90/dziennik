@@ -39,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import pl.dziennikpodrozy.mobile.R
 import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateProfileRequestDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.nullableTextPatch
 import pl.dziennikpodrozy.mobile.ui.navigation.AppDrawerScaffold
 import pl.dziennikpodrozy.mobile.ui.navigation.Screen
 import pl.dziennikpodrozy.mobile.ui.theme.DziennikPodrozyTheme
@@ -73,8 +75,15 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showAvatarDialog by remember { mutableStateOf(false) }
-    var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showEditProfileDialog by rememberSaveable { mutableStateOf(false) }
     var showPrivacyInfoDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.profileSaved) {
+        if (uiState.profileSaved) {
+            showEditProfileDialog = false
+            viewModel.resetProfileSaveResult()
+        }
+    }
 
     LaunchedEffect(uiState.isLoggedOut) {
         if (uiState.isLoggedOut) {
@@ -148,7 +157,7 @@ fun HomeScreen(
                                         .size(64.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .clickable {
+                                        .clickable(enabled = !uiState.isLoadingUser) {
                                             viewModel.updateAvatar(avatarFile)
                                             showAvatarDialog = false
                                         },
@@ -204,19 +213,21 @@ fun HomeScreen(
 
     uiState.user?.let { user ->
         if (showEditProfileDialog) {
-            var name by remember(user.id) { mutableStateOf(user.name) }
-            var firstName by remember(user.id) { mutableStateOf(user.first_name.orEmpty()) }
-            var lastName by remember(user.id) { mutableStateOf(user.last_name.orEmpty()) }
-            var city by remember(user.id) { mutableStateOf(user.city.orEmpty()) }
-            var birthDate by remember(user.id) { mutableStateOf(user.birth_date.orEmpty()) }
-            var isPublic by remember(user.id) {
+            val original = remember(user.id) { user }
+            val isSaving = uiState.isSavingProfile
+            val fieldErrors = uiState.profileFieldErrors
+            var name by rememberSaveable(user.id) { mutableStateOf(user.name) }
+            var firstName by rememberSaveable(user.id) { mutableStateOf(user.first_name.orEmpty()) }
+            var lastName by rememberSaveable(user.id) { mutableStateOf(user.last_name.orEmpty()) }
+            var city by rememberSaveable(user.id) { mutableStateOf(user.city.orEmpty()) }
+            var birthDate by rememberSaveable(user.id) { mutableStateOf(user.birth_date.orEmpty()) }
+            var isPublic by rememberSaveable(user.id) {
                 mutableStateOf(user.profile_visibility != "private")
             }
 
             AlertDialog(
                 onDismissRequest = {
-                    viewModel.loadUserProfile()
-                    showEditProfileDialog = false
+                    if (!isSaving) showEditProfileDialog = false
                 },
                 title = {
                     Row(
@@ -225,10 +236,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text("Edytuj profil")
-                        IconButton(onClick = {
-                            viewModel.loadUserProfile()
-                            showEditProfileDialog = false
-                        }) {
+                        IconButton(enabled = !isSaving, onClick = { showEditProfileDialog = false }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Zamknij edycję profilu"
@@ -241,10 +249,16 @@ fun HomeScreen(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        uiState.profileSaveError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                        }
                         OutlinedTextField(
                             value = name,
                             onValueChange = { name = it },
                             label = { Text("Nazwa użytkownika") },
+                            enabled = !isSaving,
+                            isError = "name" in fieldErrors,
+                            supportingText = fieldErrors["name"]?.firstOrNull()?.let { { Text(it) } },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -252,6 +266,9 @@ fun HomeScreen(
                             value = firstName,
                             onValueChange = { firstName = it },
                             label = { Text("Imię") },
+                            enabled = !isSaving,
+                            isError = "first_name" in fieldErrors,
+                            supportingText = fieldErrors["first_name"]?.firstOrNull()?.let { { Text(it) } },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -259,6 +276,9 @@ fun HomeScreen(
                             value = lastName,
                             onValueChange = { lastName = it },
                             label = { Text("Nazwisko") },
+                            enabled = !isSaving,
+                            isError = "last_name" in fieldErrors,
+                            supportingText = fieldErrors["last_name"]?.firstOrNull()?.let { { Text(it) } },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -266,6 +286,9 @@ fun HomeScreen(
                             value = city,
                             onValueChange = { city = it },
                             label = { Text("Miasto") },
+                            enabled = !isSaving,
+                            isError = "city" in fieldErrors,
+                            supportingText = fieldErrors["city"]?.firstOrNull()?.let { { Text(it) } },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -273,6 +296,9 @@ fun HomeScreen(
                             value = birthDate,
                             onValueChange = { birthDate = it },
                             label = { Text("Data urodzenia (RRRR-MM-DD)") },
+                            enabled = !isSaving,
+                            isError = "birth_date" in fieldErrors,
+                            supportingText = fieldErrors["birth_date"]?.firstOrNull()?.let { { Text(it) } },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -287,30 +313,30 @@ fun HomeScreen(
                             )
                             Switch(
                                 checked = isPublic,
+                                enabled = !isSaving,
                                 onCheckedChange = { isPublic = it }
                             )
                         }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(enabled = !isSaving && !uiState.isLoadingUser, onClick = {
                         viewModel.updateProfile(
                             UpdateProfileRequestDto(
                                 name = name.trim(),
-                                first_name = firstName.trim().ifBlank { null },
-                                last_name = lastName.trim().ifBlank { null },
-                                city = city.trim().ifBlank { null },
-                                birth_date = birthDate.trim().ifBlank { null },
+                                first_name = nullableTextPatch(firstName, original.first_name),
+                                last_name = nullableTextPatch(lastName, original.last_name),
+                                city = nullableTextPatch(city, original.city),
+                                birth_date = nullableTextPatch(birthDate, original.birth_date),
                                 profile_visibility = if (isPublic) "public" else "private"
                             )
                         )
-                        showEditProfileDialog = false
                     }) {
-                        Text("Zapisz")
+                        Text(if (isSaving) "Zapisywanie…" else "Zapisz")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showEditProfileDialog = false }) {
+                    TextButton(enabled = !isSaving, onClick = { showEditProfileDialog = false }) {
                         Text("Anuluj")
                     }
                 }
@@ -323,7 +349,10 @@ fun HomeScreen(
         navController = navController,
         onLogout = { viewModel.logout() },
         onOpenAvatarDialog = { showAvatarDialog = true },
-        onEditProfile = { showEditProfileDialog = true },
+        onEditProfile = {
+            viewModel.resetProfileSaveResult()
+            showEditProfileDialog = true
+        },
         onPrivacyInfoClick = { showPrivacyInfoDialog = true },
         onNavigateToTrips = onNavigateToTrips,
         onNavigateToAbout = onNavigateToAbout,

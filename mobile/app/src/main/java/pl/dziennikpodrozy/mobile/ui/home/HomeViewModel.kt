@@ -3,6 +3,7 @@ package pl.dziennikpodrozy.mobile.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.remote.ApiException
 import pl.dziennikpodrozy.mobile.data.remote.dto.UpdateProfileRequestDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.UserDto
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
@@ -25,7 +27,11 @@ data class HomeUiState(
     val isReady: Boolean = true,
     val isLoggingOut: Boolean = false,
     val isLoggedOut: Boolean = false,
-    val logoutError: String? = null
+    val logoutError: String? = null,
+    val isSavingProfile: Boolean = false,
+    val profileSaved: Boolean = false,
+    val profileSaveError: String? = null,
+    val profileFieldErrors: Map<String, List<String>> = emptyMap()
 )
 
 class HomeViewModel(
@@ -44,11 +50,14 @@ class HomeViewModel(
 
     fun loadUserProfile(): Job? {
         if (authRepository == null) return null
+        if (_uiState.value.isLoadingUser || _uiState.value.isSavingProfile) return null
         _uiState.update { it.copy(isLoadingUser = true, userError = null) }
         return viewModelScope.launch(dispatcher) {
             try {
                 val userDto = authRepository.getCurrentUser()
                 _uiState.update { it.copy(isLoadingUser = false, user = userDto) }
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 _uiState.update {
                     it.copy(
@@ -62,19 +71,37 @@ class HomeViewModel(
 
     fun updateAvatar(avatarPath: String): Job? {
         if (authRepository == null) return null
+        if (_uiState.value.isLoadingUser || _uiState.value.isSavingProfile) return null
         _uiState.update { it.copy(isLoadingUser = true, userError = null) }
         return viewModelScope.launch(dispatcher) {
             try {
-                authRepository.updateProfile(
+                val updatedUser = authRepository.updateProfile(
                     UpdateProfileRequestDto(avatar_path = avatarPath)
                 )
-                val updatedUser = authRepository.getCurrentUser()
                 _uiState.update { it.copy(isLoadingUser = false, user = updatedUser) }
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
+                if (exception is ApiException && exception.statusCode in 400..499) {
+                    _uiState.update { it.copy(isLoadingUser = false, userError = "Nie udało się zmienić awatara.") }
+                    return@launch
+                }
+                val refreshedUser = try {
+                    authRepository.getCurrentUser()
+                } catch (refreshException: CancellationException) {
+                    throw refreshException
+                } catch (_: Exception) {
+                    null
+                }
                 _uiState.update {
                     it.copy(
                         isLoadingUser = false,
-                        userError = exception.message ?: "Nie udało się zaktualizować awatara."
+                        user = refreshedUser ?: it.user,
+                        userError = when {
+                            refreshedUser == null -> "Nie udało się potwierdzić zmiany awatara."
+                            refreshedUser.avatar_path != avatarPath -> "Nie udało się zmienić awatara."
+                            else -> null
+                        }
                     )
                 }
             }
@@ -83,21 +110,34 @@ class HomeViewModel(
 
     fun updateProfile(request: UpdateProfileRequestDto): Job? {
         if (authRepository == null) return null
-        _uiState.update { it.copy(isLoadingUser = true, userError = null) }
+        if (_uiState.value.isLoadingUser || _uiState.value.isSavingProfile) return null
+        _uiState.update {
+            it.copy(isSavingProfile = true, profileSaved = false, profileSaveError = null, profileFieldErrors = emptyMap())
+        }
         return viewModelScope.launch(dispatcher) {
             try {
-                authRepository.updateProfile(request)
-                val updatedUser = authRepository.getCurrentUser()
-                _uiState.update { it.copy(isLoadingUser = false, user = updatedUser) }
-            } catch (exception: Exception) {
+                val updatedUser = authRepository.updateProfile(request)
+                _uiState.update { it.copy(isSavingProfile = false, profileSaved = true, user = updatedUser) }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: ApiException.Validation) {
                 _uiState.update {
                     it.copy(
-                        isLoadingUser = false,
-                        userError = exception.message ?: "Nie udało się zaktualizować profilu."
+                        isSavingProfile = false,
+                        profileSaveError = exception.message,
+                        profileFieldErrors = exception.fieldErrors
                     )
+                }
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(isSavingProfile = false, profileSaveError = "Nie udało się zapisać profilu.")
                 }
             }
         }
+    }
+
+    fun resetProfileSaveResult() {
+        _uiState.update { it.copy(profileSaved = false, profileSaveError = null, profileFieldErrors = emptyMap()) }
     }
 
     fun logout(): Job {
