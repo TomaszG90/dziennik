@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import pl.dziennikpodrozy.mobile.R
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
+import pl.dziennikpodrozy.mobile.data.repository.StatsRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.ui.auth.ForgotPasswordScreen
 import pl.dziennikpodrozy.mobile.ui.auth.LoginScreen
@@ -78,6 +79,8 @@ import pl.dziennikpodrozy.mobile.ui.home.HomeScreen
 import pl.dziennikpodrozy.mobile.ui.home.HomeViewModel
 import pl.dziennikpodrozy.mobile.ui.settings.PrivacyScreen
 import pl.dziennikpodrozy.mobile.ui.settings.SettingsScreen
+import pl.dziennikpodrozy.mobile.ui.statistics.StatisticsScreen
+import pl.dziennikpodrozy.mobile.ui.statistics.StatisticsViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripPointsScreen
@@ -334,6 +337,7 @@ private const val LEG_SAVED = "legSaved"
 @Composable
 fun AppNavGraph(
     authRepository: AuthRepository,
+    statsRepository: StatsRepository,
     tripRepository: TripRepository? = null,
     apiConfig: ApiConfig = ApiConfig(),
     navController: NavHostController = rememberNavController(),
@@ -498,9 +502,11 @@ fun AppNavGraph(
             )
         }
         composable(Screen.Statistics.route) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_statistics),
-                currentRoute = Screen.Statistics.route,
+            val viewModel: StatisticsViewModel = viewModel(
+                factory = StatisticsViewModel.provideFactory(statsRepository)
+            )
+            StatisticsScreen(
+                viewModel = viewModel,
                 navController = navController,
                 onLogout = {
                     scope.launch {

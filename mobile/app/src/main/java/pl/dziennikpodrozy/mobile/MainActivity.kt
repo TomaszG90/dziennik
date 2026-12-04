@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 AppNavGraph(
                     authRepository = appContainer.authRepository,
+                    statsRepository = appContainer.statsRepository,
                     tripRepository = appContainer.tripRepository,
                     placeRepository = appContainer.placeRepository,
                     legRepository = appContainer.legRepository,
