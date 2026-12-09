@@ -115,6 +115,18 @@ class TripRepository(
         handleErrorResponse(response)
     }
 
+    suspend fun getUserMap(): pl.dziennikpodrozy.mobile.data.remote.dto.UserMapDataDto {
+        val response = client.get("${apiConfig.baseUrl}/map") {
+            header(HttpHeaders.Authorization, getAuthTokenHeader())
+        }
+
+        if (response.status.isSuccess()) {
+            return response.body<pl.dziennikpodrozy.mobile.data.remote.dto.UserMapResponseDto>().data
+        }
+
+        handleErrorResponse(response)
+    }
+
     private suspend fun handleErrorResponse(response: HttpResponse): Nothing {
         val error = try {
             Json.decodeFromString<ApiError>(response.bodyAsText())

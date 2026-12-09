@@ -8,19 +8,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.dziennikpodrozy.mobile.ui.components.MapLegItem
+import pl.dziennikpodrozy.mobile.ui.components.MapPlaceItem
+import pl.dziennikpodrozy.mobile.ui.components.TripMapView
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -99,6 +107,37 @@ fun TripDetailsScreen(
                         DetailsCard {
                             Text(trip.name, style = MaterialTheme.typography.titleLarge)
                             TripDateAndDescription(trip)
+                        }
+                    }
+                    item {
+                        Text("Mapa trasy", style = MaterialTheme.typography.titleLarge)
+                    }
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            TripMapView(
+                                places = state.places.map { p ->
+                                    MapPlaceItem(
+                                        id = p.id,
+                                        name = p.name,
+                                        latitude = p.latitude.toDoubleOrNull(),
+                                        longitude = p.longitude.toDoubleOrNull()
+                                    )
+                                },
+                                legs = state.legs.map { l ->
+                                    MapLegItem(
+                                        id = l.id,
+                                        transport = l.transport,
+                                        geometry = l.geometry
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(300.dp)
+                            )
                         }
                     }
                     item {
@@ -232,22 +271,56 @@ fun TripDetailsScreen(
                                 if (!trip.isGuest) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        TextButton(
-                                            onClick = { onEditLeg(leg.id) },
-                                            enabled = state.places.size >= 2 && !state.isChangingTripDetails
-                                        ) {
-                                            Text("Edytuj")
+                                        var transportMenuExpanded by rememberSaveable(leg.id) { mutableStateOf(false) }
+                                        Box {
+                                            OutlinedButton(
+                                                onClick = { transportMenuExpanded = true },
+                                                enabled = !state.isChangingTripDetails
+                                            ) {
+                                                Text("Transport: ${transportLabel(leg.transport)}")
+                                            }
+                                            DropdownMenu(
+                                                expanded = transportMenuExpanded,
+                                                onDismissRequest = { transportMenuExpanded = false }
+                                            ) {
+                                                val transports = listOf(
+                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Car to "Samochód",
+                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Walking to "Pieszo",
+                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Plane to "Samolot",
+                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Train to "Pociąg",
+                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Other to "Inny"
+                                                )
+                                                transports.forEach { (transportEnum, label) ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(label) },
+                                                        onClick = {
+                                                            transportMenuExpanded = false
+                                                            viewModel.updateLegTransport(leg.id, transportEnum)
+                                                        }
+                                                    )
+                                                }
+                                            }
                                         }
-                                        TextButton(
-                                            onClick = { pendingLegDeleteId = leg.id },
-                                            enabled = !state.isChangingTripDetails
-                                        ) {
-                                            if (state.deletingLegId == leg.id) {
-                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                            } else {
-                                                Text("Usuń", color = MaterialTheme.colorScheme.error)
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(
+                                                onClick = { onEditLeg(leg.id) },
+                                                enabled = state.places.size >= 2 && !state.isChangingTripDetails
+                                            ) {
+                                                Text("Edytuj")
+                                            }
+                                            TextButton(
+                                                onClick = { pendingLegDeleteId = leg.id },
+                                                enabled = !state.isChangingTripDetails
+                                            ) {
+                                                if (state.deletingLegId == leg.id) {
+                                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                } else {
+                                                    Text("Usuń", color = MaterialTheme.colorScheme.error)
+                                                }
                                             }
                                         }
                                     }

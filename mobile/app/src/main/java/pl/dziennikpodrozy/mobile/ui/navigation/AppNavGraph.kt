@@ -19,10 +19,13 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import pl.dziennikpodrozy.mobile.ui.map.UserMapScreen
+import pl.dziennikpodrozy.mobile.ui.map.UserMapViewModel
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DrawerValue
@@ -65,6 +68,11 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import pl.dziennikpodrozy.mobile.R
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.repository.FriendRepository
+import pl.dziennikpodrozy.mobile.ui.friends.FriendsScreen
+import pl.dziennikpodrozy.mobile.ui.friends.FriendsViewModel
+import pl.dziennikpodrozy.mobile.ui.friends.SearchFriendsScreen
+import pl.dziennikpodrozy.mobile.ui.friends.SearchFriendsViewModel
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
 import pl.dziennikpodrozy.mobile.data.repository.StatsRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
@@ -102,6 +110,7 @@ sealed class Screen(val route: String) {
     data object Friends : Screen("friends")
     data object SearchFriends : Screen("friends/search")
     data object Trips : Screen("trips")
+    data object UserMap : Screen("map")
     data object Statistics : Screen("statistics")
     data object TripDetails : Screen("trips/{tripId}") {
         fun createRoute(tripId: Int): String = "trips/$tripId"
@@ -247,6 +256,22 @@ fun AppDrawerScaffold(
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
                 NavigationDrawerItem(
+                    label = { Text("Mapa podróży") },
+                    selected = currentRoute == Screen.UserMap.route,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        if (currentRoute != Screen.UserMap.route) {
+                            navController.navigate(Screen.UserMap.route) {
+                                popUpTo(Screen.Home.route) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    icon = { Icon(Icons.Default.Map, contentDescription = null) },
+                    colors = itemColors,
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+                NavigationDrawerItem(
                     label = { Text(stringResource(R.string.menu_calendar)) },
                     selected = currentRoute == Screen.Calendar.route,
                     onClick = {
@@ -343,6 +368,7 @@ fun AppNavGraph(
     navController: NavHostController = rememberNavController(),
     placeRepository: pl.dziennikpodrozy.mobile.data.repository.PlaceRepository? = null,
     legRepository: pl.dziennikpodrozy.mobile.data.repository.LegRepository? = null,
+    friendRepository: FriendRepository? = null,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
@@ -470,36 +496,46 @@ fun AppNavGraph(
             )
         }
         composable(Screen.Friends.route) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_friends),
-                currentRoute = Screen.Friends.route,
-                navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
+            if (friendRepository != null) {
+                val viewModel: FriendsViewModel = viewModel(
+                    factory = FriendsViewModel.provideFactory(friendRepository)
+                )
+                FriendsScreen(
+                    viewModel = viewModel,
+                    currentRoute = Screen.Friends.route,
+                    navController = navController,
+                    onLogout = {
+                        scope.launch {
+                            authRepository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
         composable(Screen.SearchFriends.route) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_search_friends),
-                currentRoute = Screen.SearchFriends.route,
-                navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
+            if (friendRepository != null) {
+                val viewModel: SearchFriendsViewModel = viewModel(
+                    factory = SearchFriendsViewModel.provideFactory(friendRepository)
+                )
+                SearchFriendsScreen(
+                    viewModel = viewModel,
+                    currentRoute = Screen.SearchFriends.route,
+                    navController = navController,
+                    onLogout = {
+                        scope.launch {
+                            authRepository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
         }
         composable(Screen.Statistics.route) {
             val viewModel: StatisticsViewModel = viewModel(
@@ -569,6 +605,27 @@ fun AppNavGraph(
                     }
                 }
             )
+        }
+        composable(Screen.UserMap.route) {
+            if (tripRepository != null) {
+                val viewModel: UserMapViewModel = viewModel(
+                    factory = UserMapViewModel.provideFactory(tripRepository)
+                )
+                UserMapScreen(
+                    viewModel = viewModel,
+                    currentRoute = Screen.UserMap.route,
+                    navController = navController,
+                    onLogout = {
+                        scope.launch {
+                            authRepository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                )
+            }
         }
         composable(Screen.Trips.route) {
             if (tripRepository != null) {
