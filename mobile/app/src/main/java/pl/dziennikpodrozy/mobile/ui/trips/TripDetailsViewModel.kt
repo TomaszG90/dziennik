@@ -194,6 +194,25 @@ class TripDetailsViewModel(
         _uiState.update { it.copy(reorderError = null) }
     }
 
+    fun updateLegTransport(legId: Int, transport: pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport) {
+        val state = _uiState.value
+        if (state.trip?.isGuest != false || state.isChangingTripDetails) return
+        viewModelScope.launch {
+            try {
+                val updatedLeg = legRepository.updateLeg(
+                    tripId = tripId,
+                    legId = legId,
+                    request = pl.dziennikpodrozy.mobile.data.remote.dto.UpdateLegRequestDto(transport = transport)
+                )
+                _uiState.update { current ->
+                    current.copy(
+                        legs = current.legs.map { if (it.id == legId) updatedLeg else it }
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     companion object {
         fun provideFactory(
             tripId: Int,

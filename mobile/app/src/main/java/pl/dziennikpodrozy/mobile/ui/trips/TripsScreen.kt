@@ -204,10 +204,7 @@ fun TripsContentBody(
                                     onClick = { onTripDetailsClick(trip.id) },
                                     onEditClick = { onEditTripClick(trip.id) },
                                     onDeleteClick = { tripToDelete = trip },
-                                    onPointsClick = { onPointsClick(trip.id) },
-                                    onMapClick = {
-                                        Toast.makeText(context, "Mapa trasy: ${trip.name} (w przyszłości)", Toast.LENGTH_SHORT).show()
-                                    }
+                                    onPointsClick = { onPointsClick(trip.id) }
                                 )
                             }
                         }
@@ -263,7 +260,6 @@ fun TripItemCard(
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onPointsClick: () -> Unit,
-    onMapClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -303,10 +299,7 @@ fun TripItemCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {
                 TextButton(onClick = onPointsClick) {
-                    Text("Punkty")
-                }
-                TextButton(onClick = onMapClick) {
-                    Text("Mapa")
+                    Text("Szczegóły")
                 }
                 TextButton(onClick = onEditClick) {
                     Text("Edytuj")
