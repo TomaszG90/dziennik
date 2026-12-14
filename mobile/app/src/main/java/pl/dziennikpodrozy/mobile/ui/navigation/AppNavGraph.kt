@@ -96,6 +96,9 @@ import pl.dziennikpodrozy.mobile.ui.trips.TripPointsViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripsViewModel
 import pl.dziennikpodrozy.mobile.ui.theme.ThemeMode
+import pl.dziennikpodrozy.mobile.data.repository.PublicProfileRepository
+import pl.dziennikpodrozy.mobile.ui.profile.PublicProfileViewModel
+import pl.dziennikpodrozy.mobile.ui.profile.PublicProfileScreen
 
 sealed class Screen(val route: String) {
     data object Welcome : Screen("welcome")
@@ -109,6 +112,10 @@ sealed class Screen(val route: String) {
     data object Home : Screen("home")
     data object Friends : Screen("friends")
     data object SearchFriends : Screen("friends/search")
+
+    data object PublicProfile : Screen("public-profile/{userId}") {
+        fun createRoute(userId: Int): String = "public-profile/$userId"
+    }
     data object Trips : Screen("trips")
     data object UserMap : Screen("map")
     data object Statistics : Screen("statistics")
@@ -369,6 +376,7 @@ fun AppNavGraph(
     placeRepository: pl.dziennikpodrozy.mobile.data.repository.PlaceRepository? = null,
     legRepository: pl.dziennikpodrozy.mobile.data.repository.LegRepository? = null,
     friendRepository: FriendRepository? = null,
+    publicProfileRepository: PublicProfileRepository? = null,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     onThemeModeChange: (ThemeMode) -> Unit = {}
 ) {
@@ -521,15 +529,24 @@ fun AppNavGraph(
                 val viewModel: SearchFriendsViewModel = viewModel(
                     factory = SearchFriendsViewModel.provideFactory(friendRepository)
                 )
+
                 SearchFriendsScreen(
                     viewModel = viewModel,
                     currentRoute = Screen.SearchFriends.route,
                     navController = navController,
+                    onProfileClick = { userId ->
+                        navController.navigate(
+                            Screen.PublicProfile.createRoute(userId)
+                        )
+                    },
                     onLogout = {
                         scope.launch {
                             authRepository.logout()
+
                             navController.navigate(Screen.Login.route) {
-                                popUpTo(navController.graph.id) { inclusive = true }
+                                popUpTo(navController.graph.id) {
+                                    inclusive = true
+                                }
                                 launchSingleTop = true
                             }
                         }
@@ -537,6 +554,34 @@ fun AppNavGraph(
                 )
             }
         }
+
+        composable(
+            route = Screen.PublicProfile.route,
+            arguments = listOf(
+                navArgument("userId") {
+                    type = NavType.IntType
+                }
+            )
+        ) { backStackEntry ->
+            val userId = backStackEntry.arguments?.getInt("userId")
+
+            if (userId != null && publicProfileRepository != null) {
+                val profileViewModel: PublicProfileViewModel = viewModel(
+                    factory = PublicProfileViewModel.provideFactory(
+                        userId = userId,
+                        repository = publicProfileRepository
+                    )
+                )
+
+                PublicProfileScreen(
+                    viewModel = profileViewModel,
+                    onBack = {
+                        navController.popBackStack()
+                    }
+                )
+            }
+        }
+
         composable(Screen.Statistics.route) {
             val viewModel: StatisticsViewModel = viewModel(
                 factory = StatisticsViewModel.provideFactory(statsRepository)

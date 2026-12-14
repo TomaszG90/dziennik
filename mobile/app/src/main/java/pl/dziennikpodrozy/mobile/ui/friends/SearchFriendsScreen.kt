@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import pl.dziennikpodrozy.mobile.ui.navigation.AppDrawerScaffold
+import androidx.compose.foundation.clickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -22,6 +23,7 @@ fun SearchFriendsScreen(
     viewModel: SearchFriendsViewModel,
     currentRoute: String,
     navController: NavHostController,
+    onProfileClick: (Int) -> Unit,
     onLogout: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -56,7 +58,7 @@ fun SearchFriendsScreen(
             state.successMessage?.let { msg ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = msg,
@@ -92,7 +94,9 @@ fun SearchFriendsScreen(
                 ) {
                     items(state.results, key = { it.id }) { user ->
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onProfileClick(user.id) },
                             shape = RoundedCornerShape(12.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
