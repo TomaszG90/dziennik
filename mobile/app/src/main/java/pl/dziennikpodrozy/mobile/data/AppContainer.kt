@@ -11,6 +11,7 @@ import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.data.session.SecureTokenStorage
 import pl.dziennikpodrozy.mobile.data.session.SessionManager
 import pl.dziennikpodrozy.mobile.data.session.SessionStore
+import pl.dziennikpodrozy.mobile.data.repository.PublicProfileRepository
 
 interface AppContainer {
     val apiConfig: ApiConfig
@@ -22,6 +23,7 @@ interface AppContainer {
     val placeRepository: pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
     val legRepository: pl.dziennikpodrozy.mobile.data.repository.LegRepository
     val friendRepository: FriendRepository
+    val publicProfileRepository: PublicProfileRepository
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -47,5 +49,8 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
     override val friendRepository: FriendRepository by lazy {
         FriendRepository(httpClient, apiConfig, sessionStore)
+    }
+    override val publicProfileRepository: PublicProfileRepository by lazy {
+        PublicProfileRepository(httpClient, apiConfig)
     }
 }
