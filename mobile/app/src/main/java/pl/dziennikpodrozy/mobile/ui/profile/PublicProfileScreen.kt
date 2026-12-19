@@ -67,7 +67,7 @@ internal fun PublicProfileScreen(
                 ) {
                     item {
                         Text(
-                            text = state.profile!!.name,
+                            text = state.profile!!.name ?: "Użytkownik",
                             style = MaterialTheme.typography.headlineMedium
                         )
 
@@ -108,6 +108,34 @@ internal fun PublicProfileScreen(
                     } else {
                         items(state.trips) { trip ->
                             PublicTripCard(trip)
+                        }
+                    }
+                    if (state.hasMoreTrips) {
+                        item {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                state.loadMoreErrorMessage?.let { message ->
+                                    Text(
+                                        text = message,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+
+                                Button(
+                                    onClick = viewModel::loadMoreTrips,
+                                    enabled = !state.isLoadingMore
+                                ) {
+                                    Text(
+                                        if (state.isLoadingMore) {
+                                            "Ładowanie..."
+                                        } else {
+                                            "Załaduj więcej"
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

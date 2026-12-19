@@ -1,3 +1,4 @@
+
 package pl.dziennikpodrozy.mobile.ui.profile
 
 import androidx.lifecycle.ViewModel
@@ -13,19 +14,22 @@ import pl.dziennikpodrozy.mobile.data.remote.dto.PublicProfileDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.StatsDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.TripDto
 import pl.dziennikpodrozy.mobile.data.repository.PublicProfileRepository
-import androidx.navigation.navArgument
-import androidx.navigation.NavType
-import androidx.lifecycle.viewmodel.compose.viewModel
-import pl.dziennikpodrozy.mobile.ui.profile.PublicProfileScreen
-import pl.dziennikpodrozy.mobile.ui.profile.PublicProfileViewModel
+import java.io.IOException
 
 internal data class PublicProfileUiState(
     val profile: PublicProfileDto? = null,
     val trips: List<TripDto> = emptyList(),
     val stats: StatsDto? = null,
+    val currentPage: Int = 1,
+    val lastPage: Int = 1,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
-)
+    val isLoadingMore: Boolean = false,
+    val errorMessage: String? = null,
+    val loadMoreErrorMessage: String? = null
+) {
+    val hasMoreTrips: Boolean
+        get() = currentPage < lastPage
+}
 
 internal class PublicProfileViewModel(
     private val userId: Int,
@@ -47,6 +51,53 @@ internal class PublicProfileViewModel(
         }
     }
 
+    fun loadMoreTrips() {
+        val currentState = _uiState.value
+
+        if (
+            currentState.isLoading ||
+            currentState.isLoadingMore ||
+            !currentState.hasMoreTrips
+        ) {
+            return
+        }
+
+        val nextPage = currentState.currentPage + 1
+
+        _uiState.value = currentState.copy(
+            isLoadingMore = true,
+            loadMoreErrorMessage = null
+        )
+
+        viewModelScope.launch {
+            try {
+                val response = repository.getPublicTrips(
+                    userId = userId,
+                    page = nextPage
+                )
+
+                ensureActive()
+
+                _uiState.value = _uiState.value.copy(
+                    trips = _uiState.value.trips + response.data,
+                    currentPage = response.meta.currentPage,
+                    lastPage = response.meta.lastPage,
+                    isLoadingMore = false
+                )
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                ensureActive()
+
+                _uiState.value = _uiState.value.copy(
+                    isLoadingMore = false,
+                    loadMoreErrorMessage =
+                        "Nie udało się pobrać kolejnych podróży."
+                )
+            }
+        }
+    }
+
     private fun loadProfile() {
         loadJob?.cancel()
 
@@ -64,6 +115,8 @@ internal class PublicProfileViewModel(
                     profile = profile,
                     trips = trips.data,
                     stats = stats,
+                    currentPage = trips.meta.currentPage,
+                    lastPage = trips.meta.lastPage,
                     isLoading = false
                 )
             } catch (exception: CancellationException) {
@@ -73,7 +126,11 @@ internal class PublicProfileViewModel(
 
                 _uiState.value = PublicProfileUiState(
                     isLoading = false,
-                    errorMessage = "Nie udało się pobrać profilu użytkownika."
+                    errorMessage = if (exception is IOException) {
+                        "Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie."
+                    } else {
+                        "Nie udało się pobrać profilu użytkownika."
+                    }
                 )
             }
         }

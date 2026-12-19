@@ -14,6 +14,7 @@ import pl.dziennikpodrozy.mobile.data.repository.FriendRepository
 data class SearchFriendsUiState(
     val query: String = "",
     val isLoading: Boolean = false,
+    val hasSearched: Boolean = false,
     val error: String? = null,
     val results: List<PublicProfileDto> = emptyList(),
     val successMessage: String? = null
@@ -38,7 +39,13 @@ class SearchFriendsViewModel(
             _uiState.update { it.copy(isLoading = true, error = null, successMessage = null) }
             try {
                 val users = friendRepository.searchPublicUsers(query)
-                _uiState.update { it.copy(isLoading = false, results = users) }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        results = users,
+                        hasSearched = true
+                    )
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
