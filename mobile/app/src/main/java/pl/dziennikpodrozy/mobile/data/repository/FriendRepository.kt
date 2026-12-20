@@ -94,14 +94,19 @@ class FriendRepository(
         handleErrorResponse(response)
     }
 
-    suspend fun searchPublicUsers(search: String): List<PublicProfileDto> {
+    suspend fun searchPublicUsers(
+        search: String,
+        page: Int = 1
+    ): PublicProfilesPageDto {
         val response = client.get("${apiConfig.baseUrl}/public/users") {
-            header(HttpHeaders.Authorization, getAuthTokenHeader())
             parameter("search", search)
+            parameter("page", page)
         }
+
         if (response.status.isSuccess()) {
-            return response.body<PublicProfilesPageDto>().data
+            return response.body<PublicProfilesPageDto>()
         }
+
         handleErrorResponse(response)
     }
 
@@ -111,6 +116,10 @@ class FriendRepository(
         } catch (_: SerializationException) {
             null
         }
-        throw ApiExceptionMapper.map(statusCode = response.status.value, error = error)
+
+        throw ApiExceptionMapper.map(
+            statusCode = response.status.value,
+            error = error
+        )
     }
 }

@@ -2529,11 +2529,15 @@ components:
         trips_count:
           type: integer
         countries:
-          type: string
+          type: array
+          items:
+            type: string
         total_distance:
           type: number
         distance_by_transport:
-          type: string
+          type: object
+          additionalProperties:
+            type: number
         places_count:
           type: integer
       required:

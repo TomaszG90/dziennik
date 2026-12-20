@@ -3,6 +3,9 @@ package pl.dziennikpodrozy.mobile.ui.friends
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,8 +20,15 @@ data class SearchFriendsUiState(
     val hasSearched: Boolean = false,
     val error: String? = null,
     val results: List<PublicProfileDto> = emptyList(),
-    val successMessage: String? = null
-)
+    val successMessage: String? = null,
+    val currentPage: Int = 1,
+    val lastPage: Int = 1,
+    val isLoadingMore: Boolean = false,
+    val loadMoreError: String? = null
+) {
+    val hasMoreResults: Boolean
+        get() = currentPage < lastPage
+}
 
 class SearchFriendsViewModel(
     private val friendRepository: FriendRepository
@@ -27,30 +37,142 @@ class SearchFriendsViewModel(
     private val _uiState = MutableStateFlow(SearchFriendsUiState())
     val uiState: StateFlow<SearchFriendsUiState> = _uiState.asStateFlow()
 
+    private var searchJob: Job? = null
+    private var loadMoreJob: Job? = null
+
     fun onQueryChange(newQuery: String) {
-        _uiState.update { it.copy(query = newQuery) }
+        searchJob?.cancel()
+        loadMoreJob?.cancel()
+
+        _uiState.update {
+            it.copy(
+                query = newQuery,
+                isLoading = false,
+                hasSearched = false,
+                error = null,
+                results = emptyList(),
+                currentPage = 1,
+                lastPage = 1,
+                isLoadingMore = false,
+                loadMoreError = null,
+                successMessage = null
+            )
+        }
     }
 
     fun search() {
         val query = _uiState.value.query.trim()
+
         if (query.isBlank()) return
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, successMessage = null) }
+        searchJob?.cancel()
+        loadMoreJob?.cancel()
+
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                hasSearched = false,
+                error = null,
+                results = emptyList(),
+                currentPage = 1,
+                lastPage = 1,
+                isLoadingMore = false,
+                loadMoreError = null,
+                successMessage = null
+            )
+        }
+
+        searchJob = viewModelScope.launch {
             try {
-                val users = friendRepository.searchPublicUsers(query)
+                val response = friendRepository.searchPublicUsers(
+                    search = query,
+                    page = 1
+                )
+
+                ensureActive()
+
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        results = users,
-                        hasSearched = true
+                        hasSearched = true,
+                        results = response.data,
+                        currentPage = response.meta?.currentPage ?: 1,
+                        lastPage = response.meta?.lastPage ?: 1,
+                        error = null
                     )
                 }
-            } catch (e: Exception) {
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                ensureActive()
+
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = e.localizedMessage ?: "Nie udało się wyszukać użytkowników."
+                        error = exception.localizedMessage
+                            ?: "Nie udało się wyszukać użytkowników."
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadMoreResults() {
+        val currentState = _uiState.value
+
+        if (
+            currentState.isLoading ||
+            currentState.isLoadingMore ||
+            !currentState.hasMoreResults
+        ) {
+            return
+        }
+
+        val query = currentState.query.trim()
+        if (query.isBlank()) return
+
+        val nextPage = currentState.currentPage + 1
+
+        _uiState.update {
+            it.copy(
+                isLoadingMore = true,
+                loadMoreError = null
+            )
+        }
+
+        loadMoreJob = viewModelScope.launch {
+            try {
+                val response = friendRepository.searchPublicUsers(
+                    search = query,
+                    page = nextPage
+                )
+
+                ensureActive()
+
+                if (_uiState.value.query.trim() != query) {
+                    return@launch
+                }
+
+                _uiState.update { state ->
+                    state.copy(
+                        results = (state.results + response.data)
+                            .distinctBy { user -> user.id },
+                        currentPage = response.meta?.currentPage ?: nextPage,
+                        lastPage = response.meta?.lastPage ?: state.lastPage,
+                        isLoadingMore = false,
+                        loadMoreError = null
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                ensureActive()
+
+                _uiState.update {
+                    it.copy(
+                        isLoadingMore = false,
+                        loadMoreError =
+                            "Nie udało się pobrać kolejnych użytkowników."
                     )
                 }
             }
@@ -61,24 +183,44 @@ class SearchFriendsViewModel(
         viewModelScope.launch {
             try {
                 friendRepository.sendFriendRequest(userId)
-                _uiState.update { it.copy(successMessage = "Wysłano zaproszenie do znajomych.") }
-            } catch (e: Exception) {
+
                 _uiState.update {
-                    it.copy(error = e.localizedMessage ?: "Nie udało się wysłać zaproszenia.")
+                    it.copy(
+                        successMessage = "Wysłano zaproszenie do znajomych."
+                    )
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        error = exception.localizedMessage
+                            ?: "Nie udało się wysłać zaproszenia."
+                    )
                 }
             }
         }
     }
 
     fun clearMessage() {
-        _uiState.update { it.copy(successMessage = null, error = null) }
+        _uiState.update {
+            it.copy(
+                successMessage = null,
+                error = null
+            )
+        }
     }
 
     companion object {
-        fun provideFactory(friendRepository: FriendRepository): ViewModelProvider.Factory =
+        fun provideFactory(
+            friendRepository: FriendRepository
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
+
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                override fun <T : ViewModel> create(
+                    modelClass: Class<T>
+                ): T {
                     return SearchFriendsViewModel(friendRepository) as T
                 }
             }
