@@ -133,9 +133,11 @@ export type ResetPasswordRequest = {
  */
 export type StatsResource = {
     trips_count: number;
-    countries: string;
+    countries: Array<string>;
     total_distance: number;
-    distance_by_transport: string;
+    distance_by_transport: {
+        [key: string]: number;
+    };
     places_count: number;
 };
 
