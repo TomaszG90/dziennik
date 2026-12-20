@@ -1,3 +1,4 @@
+
 package pl.dziennikpodrozy.mobile.ui.friends
 
 import io.ktor.client.HttpClient
@@ -12,8 +13,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -31,8 +34,6 @@ import org.junit.Test
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
 import pl.dziennikpodrozy.mobile.data.repository.FriendRepository
 import pl.dziennikpodrozy.mobile.data.session.SessionStore
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchFriendsViewModelTest {
@@ -73,7 +74,7 @@ class SearchFriendsViewModelTest {
     }
 
     @Test
-    fun `search loads public users`() = runTest(dispatcher.scheduler) {
+    fun searchLoadsPublicUsers() = runTest(dispatcher.scheduler) {
         val client = client {
             respond(
                 content = """
@@ -99,71 +100,6 @@ class SearchFriendsViewModelTest {
                 )
             )
         }
-        @Test
-        fun `new search cancels previous request and displays latest results`() =
-            runTest(dispatcher.scheduler) {
-
-                val firstRequestStarted = CompletableDeferred<Unit>()
-
-                val client = client { request ->
-                    when (request.url.parameters["search"]) {
-                        "Jan" -> {
-                            firstRequestStarted.complete(Unit)
-                            awaitCancellation()
-                        }
-
-                        "Anna" -> respond(
-                            content = """
-                        {
-                            "data": [
-                                {
-                                    "id": 20,
-                                    "name": "Anna Nowak",
-                                    "city": "Wrocław"
-                                }
-                            ],
-                            "meta": {
-                                "current_page": 1,
-                                "last_page": 1,
-                                "per_page": 20,
-                                "total": 1
-                            }
-                        }
-                    """.trimIndent(),
-                            headers = headersOf(
-                                HttpHeaders.ContentType,
-                                "application/json"
-                            )
-                        )
-
-                        else -> error("Unexpected search query")
-                    }
-                }
-
-                try {
-                    val viewModel = SearchFriendsViewModel(repository(client))
-
-                    viewModel.onQueryChange("Jan")
-                    viewModel.search()
-
-                    firstRequestStarted.await()
-
-                    viewModel.onQueryChange("Anna")
-                    viewModel.search()
-
-                    val state = viewModel.uiState.first {
-                        it.hasSearched && !it.isLoading
-                    }
-
-                    assertEquals("Anna", state.query)
-                    assertEquals(1, state.results.size)
-                    assertEquals("Anna Nowak", state.results.first().name)
-                    assertEquals(20, state.results.first().id)
-                    assertEquals(null, state.error)
-                } finally {
-                    client.close()
-                }
-            }
 
         try {
             val viewModel = SearchFriendsViewModel(repository(client))
@@ -190,7 +126,73 @@ class SearchFriendsViewModelTest {
     }
 
     @Test
-    fun `search handles empty results`() = runTest(dispatcher.scheduler) {
+    fun newSearchCancelsPreviousRequestAndDisplaysLatestResults() =
+        runTest(dispatcher.scheduler) {
+
+            val firstRequestStarted = CompletableDeferred<Unit>()
+
+            val client = client { request ->
+                when (request.url.parameters["search"]) {
+                    "Jan" -> {
+                        firstRequestStarted.complete(Unit)
+                        awaitCancellation()
+                    }
+
+                    "Anna" -> respond(
+                        content = """
+                            {
+                                "data": [
+                                    {
+                                        "id": 20,
+                                        "name": "Anna Nowak",
+                                        "city": "Wrocław"
+                                    }
+                                ],
+                                "meta": {
+                                    "current_page": 1,
+                                    "last_page": 1,
+                                    "per_page": 20,
+                                    "total": 1
+                                }
+                            }
+                        """.trimIndent(),
+                        headers = headersOf(
+                            HttpHeaders.ContentType,
+                            "application/json"
+                        )
+                    )
+
+                    else -> error("Unexpected search query")
+                }
+            }
+
+            try {
+                val viewModel = SearchFriendsViewModel(repository(client))
+
+                viewModel.onQueryChange("Jan")
+                viewModel.search()
+
+                firstRequestStarted.await()
+
+                viewModel.onQueryChange("Anna")
+                viewModel.search()
+
+                val state = viewModel.uiState.first {
+                    it.hasSearched && !it.isLoading
+                }
+
+                assertEquals("Anna", state.query)
+                assertEquals(1, state.results.size)
+                assertEquals("Anna Nowak", state.results.first().name)
+                assertEquals(20, state.results.first().id)
+                assertEquals(null, state.error)
+            } finally {
+                client.close()
+            }
+        }
+
+    @Test
+    fun searchHandlesEmptyResults() = runTest(dispatcher.scheduler) {
         val client = client {
             respond(
                 content = """
@@ -231,7 +233,7 @@ class SearchFriendsViewModelTest {
     }
 
     @Test
-    fun `search handles network error`() = runTest(dispatcher.scheduler) {
+    fun searchHandlesNetworkError() = runTest(dispatcher.scheduler) {
         val client = client {
             throw IOException("Brak połączenia z internetem")
         }
@@ -255,7 +257,7 @@ class SearchFriendsViewModelTest {
     }
 
     @Test
-    fun `search loads next page and appends results`() =
+    fun searchLoadsNextPageAndAppendsResults() =
         runTest(dispatcher.scheduler) {
 
             val requestedPages = mutableListOf<String?>()
@@ -352,7 +354,7 @@ class SearchFriendsViewModelTest {
         }
 
     @Test
-    fun `search preserves existing results when loading next page fails`() =
+    fun searchPreservesExistingResultsWhenLoadingNextPageFails() =
         runTest(dispatcher.scheduler) {
 
             var requestCount = 0
