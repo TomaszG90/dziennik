@@ -732,7 +732,7 @@ async function saveProfile() {
             <img :src="avatarUrl(form.avatar_path)" alt="" />
           </button>
           <div class="avatar-details">
-            <strong>{{ friendsCountLabel }}</strong>
+            <p>Kliknij awatar, aby go zmienić.</p>
           </div>
           <button
             class="visibility-button avatar-visibility"
