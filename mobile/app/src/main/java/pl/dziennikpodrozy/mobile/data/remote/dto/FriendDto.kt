@@ -39,11 +39,13 @@ internal data class FriendRequestResponseDto(
 @Serializable
 data class PublicProfileDto(
     val id: Int,
-    val name: String,
+    val name: String? = null,
     @SerialName("first_name") val firstName: String? = null,
     @SerialName("last_name") val lastName: String? = null,
     val city: String? = null,
+    @SerialName("birth_date") val birthDate: String? = null,
     @SerialName("avatar_path") val avatarPath: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
     @SerialName("profile_visibility") val profileVisibility: String? = null
 )
 

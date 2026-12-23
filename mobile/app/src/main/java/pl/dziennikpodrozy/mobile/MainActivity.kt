@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                     placeRepository = appContainer.placeRepository,
                     legRepository = appContainer.legRepository,
                     friendRepository = appContainer.friendRepository,
+                    publicProfileRepository = appContainer.publicProfileRepository,
                     apiConfig = appContainer.apiConfig,
                     themeMode = themeMode,
                     onThemeModeChange = { mode ->
