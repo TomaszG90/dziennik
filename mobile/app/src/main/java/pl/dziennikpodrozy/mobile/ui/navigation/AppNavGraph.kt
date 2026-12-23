@@ -93,6 +93,8 @@ import pl.dziennikpodrozy.mobile.ui.trips.TripFormScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripFormViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripPointsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripPointsViewModel
+import pl.dziennikpodrozy.mobile.ui.calendar.CalendarScreen
+import pl.dziennikpodrozy.mobile.ui.calendar.CalendarViewModel
 import pl.dziennikpodrozy.mobile.ui.trips.TripsScreen
 import pl.dziennikpodrozy.mobile.ui.trips.TripsViewModel
 import pl.dziennikpodrozy.mobile.ui.theme.ThemeMode
@@ -113,8 +115,9 @@ sealed class Screen(val route: String) {
     data object Friends : Screen("friends")
     data object SearchFriends : Screen("friends/search")
 
-    data object PublicProfile : Screen("public-profile/{userId}") {
-        fun createRoute(userId: Int): String = "public-profile/$userId"
+    data object PublicProfile : Screen("public-profile/{userId}?isFriend={isFriend}") {
+        fun createRoute(userId: Int, isFriend: Boolean = false): String =
+            "public-profile/$userId?isFriend=$isFriend"
     }
     data object Trips : Screen("trips")
     data object UserMap : Screen("map")
@@ -378,7 +381,9 @@ fun AppNavGraph(
     friendRepository: FriendRepository? = null,
     publicProfileRepository: PublicProfileRepository? = null,
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    onThemeModeChange: (ThemeMode) -> Unit = {}
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    geocodingRepository: pl.dziennikpodrozy.mobile.data.repository.GeocodingRepository? = null,
+    tripPhotoLinksStore: pl.dziennikpodrozy.mobile.data.local.TripPhotoLinksStore? = null
 ) {
     val startDestination = remember(authRepository) {
         if (authRepository.hasActiveSession()) Screen.Home.route else Screen.Welcome.route
@@ -512,6 +517,11 @@ fun AppNavGraph(
                     viewModel = viewModel,
                     currentRoute = Screen.Friends.route,
                     navController = navController,
+                    onProfileClick = { userId ->
+                        navController.navigate(
+                            Screen.PublicProfile.createRoute(userId, isFriend = true)
+                        )
+                    },
                     onLogout = {
                         scope.launch {
                             authRepository.logout()
@@ -560,21 +570,28 @@ fun AppNavGraph(
             arguments = listOf(
                 navArgument("userId") {
                     type = NavType.IntType
+                },
+                navArgument("isFriend") {
+                    type = NavType.BoolType
+                    defaultValue = false
                 }
             )
         ) { backStackEntry ->
             val userId = backStackEntry.arguments?.getInt("userId")
+            val isFriend = backStackEntry.arguments?.getBoolean("isFriend") ?: false
 
             if (userId != null && publicProfileRepository != null) {
                 val profileViewModel: PublicProfileViewModel = viewModel(
                     factory = PublicProfileViewModel.provideFactory(
                         userId = userId,
-                        repository = publicProfileRepository
+                        repository = publicProfileRepository,
+                        friendRepository = friendRepository
                     )
                 )
 
                 PublicProfileScreen(
                     viewModel = profileViewModel,
+                    isFriend = isFriend,
                     onBack = {
                         navController.popBackStack()
                     }
@@ -601,20 +618,48 @@ fun AppNavGraph(
             )
         }
         composable(Screen.Calendar.route) {
-            PlaceholderScreen(
-                title = stringResource(R.string.menu_calendar),
-                currentRoute = Screen.Calendar.route,
-                navController = navController,
-                onLogout = {
-                    scope.launch {
-                        authRepository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(navController.graph.id) { inclusive = true }
-                            launchSingleTop = true
+            if (tripRepository != null) {
+                val viewModel: CalendarViewModel = viewModel(
+                    factory = CalendarViewModel.provideFactory(tripRepository)
+                )
+                CalendarScreen(
+                    viewModel = viewModel,
+                    navController = navController,
+                    onCreateTripClick = { navController.navigate(Screen.CreateTrip.route) },
+                    onTripClick = { tripId ->
+                        val destination = if (placeRepository == null || legRepository == null) {
+                            Screen.EditTrip.createRoute(tripId)
+                        } else {
+                            Screen.TripDetails.createRoute(tripId)
+                        }
+                        navController.navigate(destination)
+                    },
+                    onLogout = {
+                        scope.launch {
+                            authRepository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
                         }
                     }
-                }
-            )
+                )
+            } else {
+                PlaceholderScreen(
+                    title = stringResource(R.string.menu_calendar),
+                    currentRoute = Screen.Calendar.route,
+                    navController = navController,
+                    onLogout = {
+                        scope.launch {
+                            authRepository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                )
+            }
         }
         composable(Screen.Settings.route) {
             SettingsScreen(
@@ -714,10 +759,16 @@ fun AppNavGraph(
             route = Screen.TripDetails.route,
             arguments = listOf(navArgument("tripId") { type = NavType.IntType })
         ) { backStackEntry ->
-            if (tripRepository != null && placeRepository != null && legRepository != null) {
+            if (tripRepository != null && placeRepository != null && legRepository != null && tripPhotoLinksStore != null) {
                 val tripId = requireNotNull(backStackEntry.arguments).getInt("tripId")
                 val viewModel: pl.dziennikpodrozy.mobile.ui.trips.TripDetailsViewModel = viewModel(
-                    factory = pl.dziennikpodrozy.mobile.ui.trips.TripDetailsViewModel.provideFactory(tripId, tripRepository, placeRepository, legRepository)
+                    factory = pl.dziennikpodrozy.mobile.ui.trips.TripDetailsViewModel.provideFactory(
+                        tripId,
+                        tripRepository,
+                        placeRepository,
+                        legRepository,
+                        tripPhotoLinksStore
+                    )
                 )
                 val savedState = backStackEntry.savedStateHandle
                 val placeSaved by savedState.getStateFlow(PLACE_SAVED, false).collectAsStateWithLifecycle()
@@ -754,12 +805,18 @@ fun AppNavGraph(
                 }
             )
         ) { backStackEntry ->
-            if (placeRepository != null) {
+            if (placeRepository != null && legRepository != null && geocodingRepository != null) {
                 val arguments = requireNotNull(backStackEntry.arguments)
                 val tripId = arguments.getInt("tripId")
                 val placeId = arguments.getInt("placeId").takeIf { it > 0 }
                 val viewModel: pl.dziennikpodrozy.mobile.ui.trips.PlaceFormViewModel = viewModel(
-                    factory = pl.dziennikpodrozy.mobile.ui.trips.PlaceFormViewModel.provideFactory(tripId, placeId, placeRepository)
+                    factory = pl.dziennikpodrozy.mobile.ui.trips.PlaceFormViewModel.provideFactory(
+                        tripId,
+                        placeId,
+                        placeRepository,
+                        legRepository,
+                        geocodingRepository
+                    )
                 )
                 pl.dziennikpodrozy.mobile.ui.trips.PlaceFormScreen(
                     viewModel = viewModel,

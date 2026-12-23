@@ -18,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
+import pl.dziennikpodrozy.mobile.data.remote.dto.GeocodeResultDto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +90,64 @@ internal fun PlaceFormScreen(
                         }
                     }
 
+                    if (!state.isEditing) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Wyszukaj miejsce", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(
+                                value = state.placeSearchQuery,
+                                onValueChange = viewModel::changePlaceSearchQuery,
+                                label = { Text("Nazwa miasta lub miejsca") },
+                                placeholder = { Text("Wpisz co najmniej 2 znaki") },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                enabled = !state.isSaving && !state.isPlaceCreated,
+                                singleLine = true,
+                                supportingText = {
+                                    Text("Wybierz podpowiedź, aby uzupełnić współrzędne i kraj.")
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (state.isSearchingPlaces) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    Text("Wyszukiwanie miejsc…", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            state.placeSearchError?.let { message ->
+                                Text(message, color = MaterialTheme.colorScheme.error)
+                            }
+                            if (state.hasSearchedPlaces && state.placeSearchResults.isEmpty() && state.placeSearchError == null) {
+                                Text("Nie znaleziono pasujących miejsc. Spróbuj wpisać inną nazwę.")
+                            }
+                            state.placeSearchResults.forEach { result ->
+                                OutlinedButton(
+                                    onClick = { viewModel.selectSearchResult(result) },
+                                    enabled = !state.isSaving && !state.isPlaceCreated,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(result.name.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                                        val details = placeSuggestionDetails(result)
+                                        if (details.isNotBlank()) {
+                                            Text(
+                                                details,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            state.selectedPlace?.let { selected ->
+                                val details = placeSuggestionDetails(selected)
+                                Text(
+                                    "Wybrano: ${selected.name.orEmpty()}${details.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+
                     PlaceField.entries.forEach { field ->
                         val error = state.fieldErrors[field.apiKey]
                         OutlinedTextField(
@@ -96,7 +157,7 @@ internal fun PlaceFormScreen(
                             keyboardOptions = KeyboardOptions(
                                 imeAction = if (field == PlaceField.CountryCode) ImeAction.Done else ImeAction.Next
                             ),
-                            enabled = !state.isSaving,
+                            enabled = !state.isSaving && !state.isPlaceCreated,
                             singleLine = true,
                             isError = error != null,
                             supportingText = error?.let { { Text(it) } },
@@ -116,11 +177,37 @@ internal fun PlaceFormScreen(
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text(if (state.isEditing) "Zapisz zmiany" else "Dodaj miejsce")
+                            Text(
+                                when {
+                                    state.isPlaceCreated -> "Ponów tworzenie odcinka"
+                                    state.isEditing -> "Zapisz zmiany"
+                                    else -> "Dodaj miejsce"
+                                }
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+private fun placeSuggestionDetails(result: GeocodeResultDto): String {
+    val street = listOfNotNull(result.street, result.housenumber)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+    val city = listOfNotNull(result.postcode, result.city)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+    val region = listOfNotNull(result.district, result.county, result.state)
+        .filter { it.isNotBlank() }
+        .distinct()
+        .joinToString(", ")
+    return listOfNotNull(
+        street.takeIf { it.isNotBlank() },
+        city.takeIf { it.isNotBlank() },
+        region.takeIf { it.isNotBlank() },
+        result.country,
+        result.countryCode?.uppercase(Locale.ROOT)
+    ).distinct().joinToString(" · ")
 }

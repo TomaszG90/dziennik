@@ -3,9 +3,11 @@ package pl.dziennikpodrozy.mobile.ui.profile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -24,6 +26,7 @@ import pl.dziennikpodrozy.mobile.data.remote.dto.TripDto
 @Composable
 internal fun PublicProfileScreen(
     viewModel: PublicProfileViewModel,
+    isFriend: Boolean,
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -31,11 +34,59 @@ internal fun PublicProfileScreen(
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        Button(
-            onClick = onBack,
-            modifier = Modifier.padding(16.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Wróć")
+            Text(
+                text = if (isFriend) "Profil znajomego" else "Profil użytkownika",
+                style = MaterialTheme.typography.titleLarge
+            )
+            Button(onClick = onBack) {
+                Text("Wróć")
+            }
+        }
+
+        if (!isFriend) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                if (state.friendRequestSent) {
+                    Text(
+                        text = "Wysłano zaproszenie do znajomych.",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                } else {
+                    state.friendRequestError?.let { message ->
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Button(
+                        onClick = viewModel::sendFriendRequest,
+                        enabled = !state.isSendingFriendRequest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (state.isSendingFriendRequest) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text("Wysyłanie zaproszenia...")
+                        } else {
+                            Text("Wyślij zaproszenie do znajomych")
+                        }
+                    }
+                }
+            }
         }
 
         when {
