@@ -76,6 +76,26 @@ class StatisticsViewModelTest {
     }
 
     @Test
+    fun `pie chart slices ignore invalid distances and sum to a full circle`() {
+        val slices = transportPieSlices(
+            mapOf(
+                "train" to 100.0,
+                "walking" to 50.0,
+                "zero" to 0.0,
+                "negative" to -2.0,
+                "invalid" to Double.NaN
+            )
+        )
+
+        assertEquals(listOf("train", "walking"), slices.map { it.transport })
+        assertEquals(240f, slices[0].sweepAngle, 0.001f)
+        assertEquals(120f, slices[1].sweepAngle, 0.001f)
+        assertEquals(360f, slices.sumOf { it.sweepAngle.toDouble() }.toFloat(), 0.001f)
+        assertEquals("🇵🇱", countryFlagEmoji("pl"))
+        assertNull(countryFlagEmoji("P1"))
+    }
+
+    @Test
     fun `repository maps unauthorized response`() = runTest {
         client {
             respond("""{"message":"Unauthenticated."}""", HttpStatusCode.Unauthorized, jsonHeaders)

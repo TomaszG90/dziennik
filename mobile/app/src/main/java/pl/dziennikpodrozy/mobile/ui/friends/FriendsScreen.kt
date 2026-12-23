@@ -20,6 +20,7 @@ fun FriendsScreen(
     viewModel: FriendsViewModel,
     currentRoute: String,
     navController: NavHostController,
+    onProfileClick: (Int) -> Unit,
     onLogout: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -124,6 +125,7 @@ fun FriendsScreen(
                         } else {
                             items(state.friends, key = { "friend-${it.id}" }) { friend ->
                                 Card(
+                                    onClick = { onProfileClick(friend.id) },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)

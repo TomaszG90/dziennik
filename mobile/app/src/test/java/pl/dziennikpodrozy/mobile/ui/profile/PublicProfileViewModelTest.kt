@@ -8,12 +8,16 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import kotlinx.serialization.json.Json
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -26,7 +30,9 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.repository.FriendRepository
 import pl.dziennikpodrozy.mobile.data.repository.PublicProfileRepository
+import pl.dziennikpodrozy.mobile.data.session.SessionStore
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.flow.first
 import java.io.IOException
@@ -364,6 +370,96 @@ class PublicProfileViewModelTest {
                 assertEquals(false, successState.isLoading)
             }
         }
+    @Test
+    fun `private public profile returned as not found shows privacy message`() =
+        runTest(dispatcher.scheduler) {
+            val client = client {
+                respond(
+                    """{"message":"Not Found."}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = jsonHeaders
+                )
+            }
+
+            client.use {
+                val repository = PublicProfileRepository(
+                    it,
+                    ApiConfig("https://example.test/api/v1")
+                )
+                val viewModel = PublicProfileViewModel(1, repository)
+                val state = viewModel.uiState.first { !it.isLoading }
+
+                assertEquals("Dane użytkownika są prywatne.", state.errorMessage)
+                assertNull(state.profile)
+            }
+        }
+
+    @Test
+    fun `view model sends a friend request for a public user`() =
+        runTest(dispatcher.scheduler) {
+            val requestedPaths = mutableListOf<String>()
+            val client = client { request ->
+                requestedPaths += request.url.encodedPath
+                when (request.url.encodedPath) {
+                    "/api/v1/public/users/2" -> respond(
+                        """{"data":{"id":2,"name":"Anna Kowalska"}}""",
+                        headers = jsonHeaders
+                    )
+
+                    "/api/v1/public/users/2/trips" -> respond(
+                        """{"data":[],"meta":{"current_page":1,"last_page":1}}""",
+                        headers = jsonHeaders
+                    )
+
+                    "/api/v1/public/users/2/stats" -> respond(
+                        """{"data":{"trips_count":0,"countries":[],"total_distance":0,"distance_by_transport":{},"places_count":0}}""",
+                        headers = jsonHeaders
+                    )
+
+                    "/api/v1/friend-requests" -> {
+                        check(request.method == HttpMethod.Post)
+                        respond(
+                            """{"data":{"id":7,"status":"pending","sender_id":1,"recipient_id":2}}""",
+                            status = HttpStatusCode.Created,
+                            headers = jsonHeaders
+                        )
+                    }
+
+                    else -> error("Unexpected endpoint: ${request.url.encodedPath}")
+                }
+            }
+
+            client.use {
+                val apiConfig = ApiConfig("https://example.test/api/v1")
+                val profileRepository = PublicProfileRepository(it, apiConfig)
+                val friendRepository = FriendRepository(
+                    it,
+                    apiConfig,
+                    object : SessionStore {
+                        override val isAuthenticated: StateFlow<Boolean> =
+                            MutableStateFlow(true).asStateFlow()
+
+                        override fun saveSession(token: String) = Unit
+                        override fun getToken(): String = "test-token"
+                        override fun hasActiveSession(): Boolean = true
+                        override fun clearSession() = Unit
+                    }
+                )
+                val viewModel = PublicProfileViewModel(2, profileRepository, friendRepository)
+
+                viewModel.uiState.first { !it.isLoading }
+                viewModel.sendFriendRequest()
+                val state = viewModel.uiState.first {
+                    it.friendRequestSent || it.friendRequestError != null
+                }
+
+                assertEquals(true, state.friendRequestSent)
+                assertEquals(false, state.isSendingFriendRequest)
+                assertNull(state.friendRequestError)
+                assertEquals(1, requestedPaths.count { it == "/api/v1/friend-requests" })
+            }
+        }
+
     private fun client(
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
     ) = HttpClient(MockEngine(handler)) {
