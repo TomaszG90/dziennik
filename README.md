@@ -1,12 +1,12 @@
 # Dziennik Podróży
 
-Projekt aplikacji turystycznej będącej osobistym dziennikiem podróży. Docelowo użytkownik będzie dokumentować odbyte podróże, oglądać je na interaktywnej mapie i przeglądać statystyki z całej historii lub wybranego roku.
+Projekt aplikacji turystycznej będącej osobistym dziennikiem podróży. Użytkownik może dokumentować odbyte podróże, oglądać je na interaktywnej mapie i przeglądać statystyki z całej historii lub wybranego roku.
 
 Po kilku latach korzystania z aplikacji można otworzyć mapę i zobaczyć wszystkie podróże, odwiedzone kraje oraz statystyki pokazujące, jak podróżowaliśmy na przestrzeni lat.
 
 ## Funkcjonalności
 
-### Konta użytkowników (częściowo zaimplementowane)
+### Konta użytkowników
 - Rejestracja, logowanie i wylogowywanie przez API
 - Weryfikacja adresu e-mail linkiem aktywacyjnym
 - Połączony widok logowania i rejestracji pod adresem `/auth`
@@ -14,6 +14,7 @@ Po kilku latach korzystania z aplikacji można otworzyć mapę i zobaczyć wszys
 - Edycja profilu, wybór predefiniowanego awatara i ustawienia prywatności
 - Developerskie konta demonstracyjne: publiczne, prywatne i częściowo ukryte
 - Przeglądanie publicznych profili i podróży
+- Zaproszenia do znajomych i wspólnych podróży
 
 ### Zarządzanie podróżami
 - Dodawanie, edycja, usuwanie i wyświetlanie podróży
@@ -63,14 +64,16 @@ Dane są dostępne dla całej historii lub dla wybranego roku kalendarzowego:
 
 ## Architektura
 
-Aplikacja składa się z backendu Laravel, aplikacji Vue SPA i natywnego szkieletu Android. Vue korzysta ze wspólnego REST API (`/api/v1`); Android będzie korzystać z tego samego API, zgodnie z kontraktem `shared/openapi.yaml`. Backend i frontend obsługują konta, podróże, punkty, odcinki, mapy, geokodowanie i statystyki. Aplikacja Android nie ma jeszcze funkcji użytkowych.
+Aplikacja składa się z backendu Laravel oraz aplikacji Vue SPA. Frontend korzysta ze wspólnego REST API pod prefiksem `/api/v1`; jego kontrakt jest opisany w `shared/openapi.yaml`.
+
+Opis przepływów i przykładowych żądań znajduje się w [dokumentacji API](docs/api.md).
 
 ```
 backend/    # Laravel: REST API
 frontend/   # Vue 3 SPA
-mobile/     # Natywna aplikacja Android (Kotlin + Jetpack Compose)
 docker/     # Konfiguracja środowiska kontenerowego (Nginx, PHP, Node)
 docs/       # Dokumentacja projektu
+shared/     # Wspólny kontrakt OpenAPI
 ```
 
 ## Stack technologiczny
@@ -79,7 +82,6 @@ docs/       # Dokumentacja projektu
 |---|---|
 | Backend (API) | PHP 8.3+, Laravel 12, Laravel Sanctum |
 | Frontend (SPA) | Vue 3, Vite, Vue Router, Pinia, TypeScript |
-| Mobile (Android) | Kotlin, Jetpack Compose, AndroidX |
 | Kontrakt API | Laravel Scramble, OpenAPI 3.1 (`shared/openapi.yaml`) |
 | Baza danych | PostgreSQL 16 |
 | Konteneryzacja | Docker, Docker Compose |
@@ -87,30 +89,11 @@ docs/       # Dokumentacja projektu
 | Wyznaczanie tras | OpenRouteService |
 | Geokodowanie | Photon |
 | Granice państw | GeoJSON (np. Natural Earth) |
-| Testy | PHPUnit, Vitest; testy Android są w backlogu |
+| Testy | PHPUnit, Vitest |
 | Jakość kodu | Laravel Pint, ESLint, Prettier |
 | CI/CD | GitHub Actions |
 
 Mapa korzysta z kafelków OpenStreetMap; backend używa Photon do geokodowania i OpenRouteService do tras samochodowych.
-
-Stack mobilny opisuje [ADR-002](docs/ADR-002-mobile-stack.md), a instrukcja aplikacji Android znajduje się w [mobile/README.md](mobile/README.md).
-
-## Praca nad Androidem
-
-`mobile/` to osobna aplikacja natywna w Kotlinie i Jetpack Compose. Zawiera fundament aplikacji: architekturę UI / ViewModel / Data, motyw Material 3, nawigację Compose, konfigurację środowiska API oraz testy jednostkowe.
-
-Wszystkie polecenia weryfikacji uruchomisz z katalogu `mobile/`:
-
-```bash
-cd mobile
-./gradlew lintDebug testDebugUnitTest assembleDebug
-```
-
-W PowerShell użyj `cd mobile; .\gradlew.bat lintDebug testDebugUnitTest assembleDebug`.
-
-Pełną instrukcję konfiguracji środowiska, uruchamiania na emulatorze/telefonie oraz rozwiązywania problemów (np. wersje JDK, SDK, brak RAM-u) znajdziesz w [mobile/README.md](mobile/README.md).
-
-Nowe funkcje mobilne powinny konsumować `/api/v1` na podstawie [`shared/openapi.yaml`](shared/openapi.yaml). Tokeny uwierzytelniające przechowuj z użyciem bezpiecznego mechanizmu Androida, a kluczy serwisów zewnętrznych nie umieszczaj w aplikacji.
 
 ## Wymagania
 
@@ -118,8 +101,6 @@ Nowe funkcje mobilne powinny konsumować `/api/v1` na podstawie [`shared/openapi
 - Git
 
 *(Opcjonalnie do pracy bez kontenerów: PHP >= 8.3 i Composer, Node.js 22.18+ (lub 24.12+) i npm, PostgreSQL 16).*
-
-Do pracy nad Androidem potrzebne są również JDK 17+ i Android Studio z Android SDK. Wersję SDK i polecenia builda opisuje [mobile/README.md](mobile/README.md).
 
 ## Uruchomienie lokalne (Docker)
 
@@ -206,6 +187,10 @@ DB_PASSWORD=local_dev_password
 | `VITE_API_BASE_URL` | Bazowy adres API frontendu (domyślnie `http://localhost:8000/api/v1`) |
 | `FRONTEND_URL` | Publiczny adres frontendu używany w linkach resetowania hasła (domyślnie `http://localhost:5173`) |
 
+## Wdrożenie
+
+Konfiguracja Compose w repozytorium służy do lokalnego developmentu, a nie do uruchomienia produkcyjnego. Ograniczenia i checklistę wdrożeniową opisuje [docs/deployment.md](docs/deployment.md).
+
 ## Testy i jakość kodu
 
 Polecenia lokalne uruchamiamy w kontenerach:
@@ -221,19 +206,11 @@ docker compose exec frontend npm run test
 docker compose exec frontend npm run build
 ```
 
-Kontrole aplikacji Android uruchamiaj z katalogu `mobile/`:
-
-```bash
-./gradlew lintDebug testDebugUnitTest assembleDebug
-```
-
-W PowerShell: `cd mobile; .\gradlew.bat lintDebug testDebugUnitTest assembleDebug`.
-
-GitHub Actions uruchamia kontrole backendu i frontendu zależnie od zmienionych ścieżek. Zmiany w `mobile/` uruchamiają Android debug build; lint i testy Androida są obecnie lokalnymi kontrolami.
+GitHub Actions uruchamia kontrole backendu i frontendu zależnie od zmienionych ścieżek. Szczegóły kontroli CI znajdują się w workflowach w `.github/workflows/`.
 
 ## Współpraca
 
-Zasady współpracy opisuje [CONTRIBUTING.md](CONTRIBUTING.md), procedura realizacji zadań jest w [TASK_ins.md](TASK_ins.md), a backlog web i Android znajduje się w [TASK.md](TASK.md).
+Zasady współpracy opisuje [CONTRIBUTING.md](CONTRIBUTING.md), procedura realizacji zadań jest w [TASK_ins.md](TASK_ins.md), a backlog projektu znajduje się w [TASK.md](TASK.md).
 
 ## Licencja
 
