@@ -6,7 +6,7 @@ Jak wykonać zadanie krok po kroku: [TASK_ins.md](TASK_ins.md).
 
 ## Aktualny stan
 
-Repozytorium zawiera backend Laravel 12 z Sanctum i PostgreSQL, wersjonowane API `/api/v1`, frontend Vue 3/Vite oraz szkielet aplikacji Android w Kotlinie i Jetpack Compose. Podstawowe funkcje webowe obejmują konta, podróże, mapy, geokodowanie, statystyki i profile publiczne. W backlogu pozostają m.in. optymalizacja, testy end-to-end, dokumentacja wdrożenia i rozwój funkcji Androida. Przed rozpoczęciem zadania sprawdź zależności i kryteria akceptacji z Issue.
+Repozytorium zawiera backend Laravel 12 z Sanctum i PostgreSQL, wersjonowane API `/api/v1`, frontend Vue 3/Vite oraz aplikację Android w Kotlinie i Jetpack Compose. Funkcje webowe obejmują konta, podróże, mapy, geokodowanie, statystyki i profile publiczne. Aplikacja Android ma już funkcje użytkowe, m.in. uwierzytelnianie, podróże, punkty i odcinki, mapę, statystyki, znajomych oraz profile publiczne. W backlogu pozostają m.in. optymalizacja, testy end-to-end i dokumentacja wdrożenia. Status zadania oznacza jego formalne zakończenie zgodnie z Definition of Done; samo istnienie kodu nie zastępuje weryfikacji kryteriów i Issue.
 
 ## Definicje Ready i Done
 
@@ -213,12 +213,14 @@ Zależności dodawaj przez Gradle: wersje do `mobile/gradle/libs.versions.toml`,
 | ~~PR-60~~ | Podróże: lista, stany ładowania/pusty/błąd, tworzenie, edycja i usuwanie | mobile | PR-57 | L |
 | PR-61 | Szczegóły podróży i punkty: lista, tworzenie, edycja, usuwanie oraz zmiana kolejności miejsc | mobile | PR-60 | L |
 | PR-62 | Odcinki podróży: CRUD, wybór transportu i walidacja powiązań z punktami | mobile | PR-61 | M |
-| PR-63 | Mapa podróży Android: wybór biblioteki i dostawcy kafelków, markery miejsc oraz prezentacja geometrii odcinków | mobile | PR-30, PR-61, PR-62 | L |
+| PR-63 | Mapa podróży Android: osmdroid i kafelki Mapnik/OpenStreetMap, markery miejsc oraz prezentacja geometrii odcinków | mobile | PR-30, PR-61, PR-62 | L |
 | PR-64 | Statystyki użytkownika: podsumowanie, dystans i transport na podstawie API | mobile | PR-40, PR-57 | M |
 | PR-65 | Profile publiczne: lista użytkowników oraz podgląd publicznych podróży i statystyk | mobile | PR-43 | L |
 | PR-66 | Przygotowanie wydania Android: identyfikator aplikacji, warianty builda, podpisywanie poza repozytorium i wewnętrzna dystrybucja testowa | mobile / devops | PR-57, PR-60 | M |
 
 PR-63, PR-64 i PR-65 wymagają odpowiednich funkcji backendu. Nie implementuj zastępczych endpointów ani nie obliczaj po stronie aplikacji danych, które mają pochodzić z backendu.
+
+Kod dla części zadań PR-59 i PR-61–PR-65 jest już obecny w `mobile/`. Pozostają one nieskreślone, dopóki ich zakres, kryteria akceptacji i status powiązanych Issue nie zostaną potwierdzone; po weryfikacji zaktualizuj tabelę zgodnie z Definition of Done.
 
 ### Kryteria akceptacji dla zadań mobilnych
 

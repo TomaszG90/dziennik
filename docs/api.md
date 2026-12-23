@@ -1,8 +1,12 @@
-# API — szkic dokumentacji
+# API aplikacji
 
 ## Zakres i wersjonowanie
 
-API aplikacji jest udostępniane pod prefiksem `/api/v1`. Nowe endpointy aplikacyjne powinny być dodawane w tej przestrzeni wersji. Dokument opisuje endpointy istniejące obecnie; funkcje oznaczone w `TASK.md` jako planowane nie są jeszcze dostępne.
+API aplikacji jest udostępniane pod prefiksem `/api/v1`. Nowe endpointy aplikacyjne powinny być dodawane w tej przestrzeni wersji.
+
+Maszynowym źródłem kontraktu jest [`shared/openapi.yaml`](../shared/openapi.yaml), eksportowany z backendu przez Laravel Scramble. Zawiera aktualne ścieżki, parametry, schematy żądań i odpowiedzi. Ten dokument opisuje główne przepływy i przykłady; w razie rozbieżności sprawdź implementację backendu i wygenerowany kontrakt.
+
+Wszystkie endpointy poniżej są dostępne w aktualnym API. Endpointy wymagające uwierzytelnienia korzystają z tokenów Sanctum przesyłanych jako `Authorization: Bearer {token}`, chyba że wskazano inaczej.
 
 ## Endpointy
 
@@ -817,6 +821,48 @@ Podróż jest wliczana do statystyk dla danego roku, jeśli jej `start_date` lub
 }
 ```
 
+### Znajomi i zaproszenia
+
+Wszystkie poniższe endpointy wymagają uwierzytelnienia.
+
+| Metoda | Endpoint | Opis |
+|---|---|---|
+| `GET` | `/api/v1/friends` | Lista znajomych użytkownika |
+| `DELETE` | `/api/v1/friends/{user}` | Usunięcie znajomego |
+| `GET` | `/api/v1/friend-requests` | Lista przychodzących i wychodzących próśb |
+| `POST` | `/api/v1/friend-requests` | Wysłanie prośby o dodanie do znajomych |
+| `PATCH` | `/api/v1/friend-requests/{friendRequest}` | Akceptacja lub odrzucenie prośby |
+| `DELETE` | `/api/v1/friend-requests/{friendRequest}` | Usunięcie lub anulowanie prośby |
+| `POST` | `/api/v1/invite` | Wysłanie zaproszenia e-mail |
+
+### Zaproszenia do podróży
+
+Wszystkie poniższe endpointy wymagają uwierzytelnienia. Operacje na zaproszeniach konkretnej podróży są dodatkowo ograniczone uprawnieniami do tej podróży.
+
+| Metoda | Endpoint | Opis |
+|---|---|---|
+| `GET` | `/api/v1/trip-invitations` | Zaproszenia otrzymane przez zalogowanego użytkownika |
+| `GET` | `/api/v1/trips/{trip}/invitations` | Lista zaproszeń do podróży |
+| `POST` | `/api/v1/trips/{trip}/invitations` | Zaproszenie użytkownika do podróży |
+| `PATCH` | `/api/v1/trips/{trip}/invitations/{invitation}` | Odpowiedź na zaproszenie |
+| `DELETE` | `/api/v1/trips/{trip}/invitations/{invitation}` | Usunięcie zaproszenia |
+
+### Dodatkowe operacje na podróżach
+
+Oba endpointy wymagają uwierzytelnienia.
+
+| Metoda | Endpoint | Opis |
+|---|---|---|
+| `GET` | `/api/v1/trips/years` | Lata dostępne dla podróży użytkownika |
+| `POST` | `/api/v1/trips/{trip}/copy` | Skopiowanie podróży do konta użytkownika |
+
+### Weryfikacja adresu e-mail
+
+| Metoda | Endpoint | Uwierzytelnienie | Opis |
+|---|---|---|---|
+| `GET` | `/api/v1/auth/verify-email/{id}/{hash}` | Podpisany link weryfikacyjny | Aktywacja adresu e-mail |
+| `POST` | `/api/v1/auth/email/resend` | Nie wymaga tokenu | Ponowne wysłanie wiadomości aktywacyjnej; ograniczone limitem żądań |
+
 ## Błędy
 
 Błędy tras API są zwracane jako JSON. Dla nieistniejącej trasy odpowiedź ma status `404 Not Found` i zawiera komunikat:
@@ -835,4 +881,4 @@ Laravel udostępnia również chronioną trasę `GET /api/user` z middleware San
 
 ## Utrzymywanie dokumentacji
 
-Każda zmiana endpointu lub jego kontraktu — ścieżki, metody HTTP, uwierzytelniania, parametrów, formatu żądania lub odpowiedzi, kodów statusu albo błędów — musi aktualizować ten dokument w tym samym Pull Requeście. Pull Request powinien zawierać dokumentację wszystkich dodanych lub zmienionych endpointów. Przy dodawaniu funkcji aktualizuj opis przed scaleniem, tak aby dokumentacja odpowiadała kodowi w `main`.
+Każda zmiana endpointu lub jego kontraktu — ścieżki, metod HTTP, uwierzytelniania, parametrów, formatu żądania lub odpowiedzi, kodów statusu albo błędów — musi aktualizować `shared/openapi.yaml` i wygenerowane typy Vue w tym samym Pull Requeście. Eksportuj kontrakt przez Scramble, a następnie uruchom `npm run api:generate` z katalogu `frontend/`. Aktualizuj również przykłady lub opisy w tym dokumencie, jeśli zmiana wpływa na udokumentowane przepływy. Nie edytuj ręcznie wygenerowanego OpenAPI ani typów.
