@@ -37,7 +37,7 @@
     "@vue/test-utils": "^2.5.0",
     "@vue/tsconfig": "^0.9.1",
     "eslint": "^10.10.0",
-    "eslint-config-prettier": "^10.1.8",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-oxlint": "~1.82.0",
     "eslint-plugin-vue": "~10.12.1",
     "jiti": "^2.7.0",
