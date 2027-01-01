@@ -56,6 +56,7 @@ internal class LegFormViewModel(
                     fromPlaceId = leg?.fromPlaceId,
                     toPlaceId = leg?.toPlaceId,
                     transport = LegTransport.entries.firstOrNull { it.name.equals(leg?.transport, ignoreCase = true) }
+                        ?: LegTransport.Other
                 )
             } catch (exception: CancellationException) {
                 throw exception

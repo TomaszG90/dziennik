@@ -29,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.repository.GeocodingRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
 import pl.dziennikpodrozy.mobile.data.session.SessionStore
 
@@ -72,11 +73,16 @@ class PlaceFormViewModelTest {
     @Test
     fun `create supports signed coordinates with a comma separator`() = runTest {
         client { request ->
-            assertEquals(HttpMethod.Post, request.method)
             assertEquals("/api/v1/trips/10/places", request.url.encodedPath)
-            val expected = """{"name":"Lima","latitude":-12.05,"longitude":-77.04,"country_code":"PE"}"""
-            assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement((request.body as TextContent).text))
-            placeResponse to HttpStatusCode.Created
+            when (request.method) {
+                HttpMethod.Get -> """{"data":[]}""" to HttpStatusCode.OK
+                HttpMethod.Post -> {
+                    val expected = """{"name":"Lima","latitude":-12.05,"longitude":-77.04,"country_code":"PE"}"""
+                    assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement((request.body as TextContent).text))
+                    placeResponse to HttpStatusCode.Created
+                }
+                else -> error("Unexpected method: ${request.method}")
+            }
         }.use {
             val viewModel = viewModel(it)
             viewModel.changeField(PlaceField.Name, " Lima ")
@@ -86,6 +92,90 @@ class PlaceFormViewModelTest {
             viewModel.savePlace()
 
             assertTrue(viewModel.uiState.first { !it.isSaving }.isSaved)
+        }
+    }
+
+    @Test
+    fun `geocoding results fill the manual place fields`() = runTest {
+        val response = """
+            {"data":[{"name":"Wiedeń","latitude":48.2082,"longitude":16.3738,"country":"Austria","country_code":"at"}]}
+        """.trimIndent()
+        client { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/geocode", request.url.encodedPath)
+            assertEquals("Wien", request.url.parameters["q"])
+            response to HttpStatusCode.OK
+        }.use {
+            val results = GeocodingRepository(it, config).searchPlaces("Wien")
+            assertEquals("Wiedeń", results.single().name)
+
+            val viewModel = viewModel(it)
+            viewModel.selectSearchResult(results.single())
+            val selected = viewModel.uiState.value
+            assertEquals("Wiedeń", selected.values[PlaceField.Name])
+            assertEquals("48.2082", selected.values[PlaceField.Latitude])
+            assertEquals("16.3738", selected.values[PlaceField.Longitude])
+            assertEquals("AT", selected.values[PlaceField.CountryCode])
+        }
+    }
+
+    @Test
+    fun `new place creates a default leg and retries it without duplicating the place`() = runTest {
+        var placeCreates = 0
+        var legCreates = 0
+        val existingPlaces = """
+            {"data":[{"id":2,"trip_id":10,"name":"Praga","latitude":"50.08","longitude":"14.42","position":1}]}
+        """.trimIndent()
+        val expectedLeg = """{"from_place_id":2,"to_place_id":3,"transport":"other"}"""
+        val createdLeg = """
+            {"data":{"id":7,"trip_id":10,"from_place_id":2,"to_place_id":3,"transport":"other","position":1}}
+        """.trimIndent()
+
+        client { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/trips/10/places" -> when (request.method) {
+                    HttpMethod.Get -> existingPlaces to HttpStatusCode.OK
+                    HttpMethod.Post -> {
+                        placeCreates++
+                        placeResponse to HttpStatusCode.Created
+                    }
+                    else -> error("Unexpected method: ${request.method}")
+                }
+                "/api/v1/trips/10/legs" -> when (request.method) {
+                    HttpMethod.Get -> """{"data":[]}""" to HttpStatusCode.OK
+                    HttpMethod.Post -> {
+                        legCreates++
+                        assertEquals(
+                            Json.parseToJsonElement(expectedLeg),
+                            Json.parseToJsonElement((request.body as TextContent).text)
+                        )
+                        if (legCreates == 1) {
+                            """{"message":"Błąd serwera"}""" to HttpStatusCode.ServiceUnavailable
+                        } else {
+                            createdLeg to HttpStatusCode.Created
+                        }
+                    }
+                    else -> error("Unexpected method: ${request.method}")
+                }
+                else -> error("Unexpected request: ${request.url}")
+            }
+        }.use {
+            val viewModel = viewModel(it)
+            viewModel.changeField(PlaceField.Name, "Lima")
+            viewModel.changeField(PlaceField.Latitude, "-12.05")
+            viewModel.changeField(PlaceField.Longitude, "-77.04")
+            viewModel.savePlace()
+
+            val partialFailure = viewModel.uiState.first { !it.isSaving }
+            assertFalse(partialFailure.isSaved)
+            assertTrue(partialFailure.isPlaceCreated)
+            assertTrue(partialFailure.saveError.orEmpty().contains("Miejsce zostało dodane"))
+
+            viewModel.savePlace()
+            val saved = viewModel.uiState.first { !it.isSaving }
+            assertTrue(saved.isSaved)
+            assertEquals(1, placeCreates)
+            assertEquals(2, legCreates)
         }
     }
 
@@ -128,6 +218,11 @@ class PlaceFormViewModelTest {
             install(ContentNegotiation) { json(Json { explicitNulls = false }) }
         }
 
-    private fun viewModel(client: HttpClient, placeId: Int? = null) =
-        PlaceFormViewModel(10, placeId, PlaceRepository(client, config, sessionStore))
+    private fun viewModel(client: HttpClient, placeId: Int? = null) = PlaceFormViewModel(
+        10,
+        placeId,
+        PlaceRepository(client, config, sessionStore),
+        pl.dziennikpodrozy.mobile.data.repository.LegRepository(client, config, sessionStore),
+        GeocodingRepository(client, config)
+    )
 }

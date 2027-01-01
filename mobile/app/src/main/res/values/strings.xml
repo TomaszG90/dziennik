@@ -12,4 +12,16 @@
     <string name="menu_logout">Wyloguj</string>
     <string name="back_button">← Wstecz</string>
     <string name="placeholder_content">Funkcja w przygotowaniu</string>
+    <string name="calendar_previous_month">Poprzedni miesiąc</string>
+    <string name="calendar_next_month">Następny miesiąc</string>
+    <string name="calendar_selected_date_trips">Podróże: %1$s</string>
+    <string name="calendar_no_trips_on_date">Brak podróży w tym dniu.</string>
+    <string name="calendar_retry">Spróbuj ponownie</string>
+    <string name="calendar_trip_dates">Termin: %1$s</string>
+    <string name="calendar_trip_scheduled">Zaplanowana podróż</string>
+    <string name="calendar_picker_title">Wybierz miesiąc i rok</string>
+    <string name="calendar_picker_year">Rok</string>
+    <string name="calendar_picker_month">Miesiąc</string>
+    <string name="calendar_picker_go">Przejdź</string>
+    <string name="calendar_picker_cancel">Anuluj</string>
 </resources>

@@ -30,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.local.TripPhotoLinksStore
 import pl.dziennikpodrozy.mobile.data.repository.LegRepository
 import pl.dziennikpodrozy.mobile.data.repository.PlaceRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
@@ -54,12 +55,59 @@ class TripDetailsViewModelTest {
             {"id":21,"trip_id":10,"from_place_id":3,"to_place_id":8,"transport":"train","distance":"250.5","position":1}
         ]}
     """.trimIndent()
+    private val photoLinksByTrip = mutableMapOf<Int, List<String>>()
+    private val photoLinksStore = object : TripPhotoLinksStore {
+        override fun getPhotoLinks(tripId: Int) = photoLinksByTrip[tripId].orEmpty()
+        override fun savePhotoLinks(tripId: Int, links: List<String>) {
+            photoLinksByTrip[tripId] = links
+        }
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `coordinate formatting uses two decimals and hemisphere markers`() {
+        assertEquals("12,35°S", formatCoordinateWithDirection("-12.347", "N", "S"))
+        assertEquals("77,05°W", formatCoordinateWithDirection("-77.046", "E", "W"))
+        assertEquals("12,35°N", formatCoordinateWithDirection("12.347", "N", "S"))
+        assertEquals("77,05°E", formatCoordinateWithDirection("77.046", "E", "W"))
+        assertEquals("12,35°S", formatCoordinateWithDirection(-12.347, "N", "S"))
+        assertEquals("77,05°W", formatCoordinateWithDirection(-77.046, "E", "W"))
+    }
+
+    @Test
+    fun `photo links normalize host, scheme and root path`() {
+        assertEquals("https://photos.example/", normalizePhotoLink("HTTPS://PHOTOS.EXAMPLE"))
+        assertEquals("https://www.photos.example/", normalizePhotoLink("www.photos.example"))
+    }
+
+    @Test
+    fun `photo links load from local storage and add remove with URL validation`() = runTest {
+        photoLinksByTrip[10] = listOf("https://photos.example/old-album")
+        client(placesResponse = { """{"data":[]}""" to HttpStatusCode.OK }).use {
+            val viewModel = viewModel(it)
+            val loaded = viewModel.uiState.first { !it.isLoading }
+            assertEquals(listOf("https://photos.example/old-album"), loaded.photoLinks)
+
+            assertTrue(viewModel.addPhotoLink("www.flickr.com/album"))
+            assertEquals(
+                listOf("https://photos.example/old-album", "https://www.flickr.com/album"),
+                photoLinksByTrip[10]
+            )
+            assertFalse(viewModel.addPhotoLink("https://www.flickr.com/album"))
+            assertEquals("Ten link jest już dodany.", viewModel.uiState.value.photoLinkError)
+            assertFalse(viewModel.addPhotoLink("javascript:alert(1)"))
+            assertTrue(viewModel.uiState.value.photoLinkError.orEmpty().contains("poprawny link"))
+
+            viewModel.removePhotoLink("https://www.flickr.com/album")
+            assertEquals(listOf("https://photos.example/old-album"), viewModel.uiState.value.photoLinks)
+            assertEquals(listOf("https://photos.example/old-album"), photoLinksByTrip[10])
+        }
+    }
 
     @Test
     fun `loads trip and sorts places by position`() = runTest {
@@ -402,6 +450,7 @@ class TripDetailsViewModelTest {
         tripId = 10,
         tripRepository = TripRepository(client, config, sessionStore),
         placeRepository = PlaceRepository(client, config, sessionStore),
-        legRepository = LegRepository(client, config, sessionStore)
+        legRepository = LegRepository(client, config, sessionStore),
+        photoLinksStore = photoLinksStore
     )
 }

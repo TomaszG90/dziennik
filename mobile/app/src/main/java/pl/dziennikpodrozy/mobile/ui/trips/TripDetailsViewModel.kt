@@ -3,12 +3,16 @@ package pl.dziennikpodrozy.mobile.ui.trips
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import java.net.URI
+import java.net.URISyntaxException
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import pl.dziennikpodrozy.mobile.data.local.TripPhotoLinksStore
 import pl.dziennikpodrozy.mobile.data.remote.dto.LegDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.PlaceDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.TripDto
@@ -29,7 +33,9 @@ data class TripDetailsUiState(
     val isLoadingLegs: Boolean = false,
     val legsError: String? = null,
     val deletingLegId: Int? = null,
-    val deleteLegError: String? = null
+    val deleteLegError: String? = null,
+    val photoLinks: List<String> = emptyList(),
+    val photoLinkError: String? = null
 ) {
     val isChangingPlaces: Boolean get() = deletingPlaceId != null || isReordering
     val isChangingTripDetails: Boolean get() = isChangingPlaces || deletingLegId != null
@@ -39,7 +45,8 @@ class TripDetailsViewModel(
     private val tripId: Int,
     private val tripRepository: TripRepository,
     private val placeRepository: PlaceRepository,
-    private val legRepository: LegRepository
+    private val legRepository: LegRepository,
+    private val photoLinksStore: TripPhotoLinksStore
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(TripDetailsUiState())
     val uiState = _uiState.asStateFlow()
@@ -48,13 +55,18 @@ class TripDetailsViewModel(
 
     init {
         loadDetails()
+        loadPhotoLinks()
     }
 
     fun loadDetails() {
         if (_uiState.value.isChangingTripDetails) return
         loadJob?.cancel()
         loadLegsJob?.cancel()
-        _uiState.value = TripDetailsUiState()
+        val currentState = _uiState.value
+        _uiState.value = TripDetailsUiState(
+            photoLinks = currentState.photoLinks,
+            photoLinkError = currentState.photoLinkError
+        )
         loadJob = viewModelScope.launch {
             try {
                 val trip = tripRepository.getTrip(tripId)
@@ -63,7 +75,9 @@ class TripDetailsViewModel(
                     isLoading = false,
                     trip = trip,
                     places = places.sortedBy { it.position },
-                    isLoadingLegs = true
+                    isLoadingLegs = true,
+                    photoLinks = _uiState.value.photoLinks,
+                    photoLinkError = _uiState.value.photoLinkError
                 )
                 loadLegs()
             } catch (exception: CancellationException) {
@@ -71,9 +85,64 @@ class TripDetailsViewModel(
             } catch (exception: Exception) {
                 _uiState.value = TripDetailsUiState(
                     isLoading = false,
-                    errorMessage = placeError(exception, "Nie udało się pobrać szczegółów podróży.")
+                    errorMessage = placeError(exception, "Nie udało się pobrać szczegółów podróży."),
+                    photoLinks = _uiState.value.photoLinks,
+                    photoLinkError = _uiState.value.photoLinkError
                 )
             }
+        }
+    }
+
+    fun addPhotoLink(input: String): Boolean {
+        val normalized = normalizePhotoLink(input)
+        if (normalized == null) {
+            _uiState.update { it.copy(photoLinkError = "Wpisz poprawny link zaczynający się od https:// lub www.") }
+            return false
+        }
+
+        val currentLinks = _uiState.value.photoLinks
+        if (normalized in currentLinks) {
+            _uiState.update { it.copy(photoLinkError = "Ten link jest już dodany.") }
+            return false
+        }
+        return savePhotoLinks(currentLinks + normalized)
+    }
+
+    fun removePhotoLink(link: String) {
+        val currentLinks = _uiState.value.photoLinks
+        if (link !in currentLinks) return
+        savePhotoLinks(currentLinks - link)
+    }
+
+    fun clearPhotoLinkError() {
+        _uiState.update { it.copy(photoLinkError = null) }
+    }
+
+    fun showPhotoLinkError(message: String) {
+        _uiState.update { it.copy(photoLinkError = message) }
+    }
+
+    private fun loadPhotoLinks() {
+        try {
+            val links = photoLinksStore.getPhotoLinks(tripId)
+            _uiState.update { it.copy(photoLinks = links, photoLinkError = null) }
+        } catch (_: Exception) {
+            _uiState.update {
+                it.copy(photoLinks = emptyList(), photoLinkError = "Nie udało się odczytać zapisanych linków do zdjęć.")
+            }
+        }
+    }
+
+    private fun savePhotoLinks(links: List<String>): Boolean {
+        return try {
+            photoLinksStore.savePhotoLinks(tripId, links)
+            _uiState.update { it.copy(photoLinks = links, photoLinkError = null) }
+            true
+        } catch (_: Exception) {
+            _uiState.update {
+                it.copy(photoLinkError = "Nie udało się zapisać linków do zdjęć na tym urządzeniu.")
+            }
+            false
         }
     }
 
@@ -218,12 +287,45 @@ class TripDetailsViewModel(
             tripId: Int,
             tripRepository: TripRepository,
             placeRepository: PlaceRepository,
-            legRepository: LegRepository
+            legRepository: LegRepository,
+            photoLinksStore: TripPhotoLinksStore
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return TripDetailsViewModel(tripId, tripRepository, placeRepository, legRepository) as T
+                return TripDetailsViewModel(tripId, tripRepository, placeRepository, legRepository, photoLinksStore) as T
             }
         }
+    }
+}
+
+internal fun normalizePhotoLink(input: String): String? {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return null
+    val candidate = if (trimmed.startsWith("www.", ignoreCase = true)) "https://$trimmed" else trimmed
+    val uri = try {
+        URI(candidate)
+    } catch (_: URISyntaxException) {
+        return null
+    }
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)
+    val host = uri.host?.lowercase(Locale.ROOT)
+    if (scheme !in setOf("http", "https") || host.isNullOrBlank() || uri.userInfo != null) return null
+
+    val port = when {
+        scheme == "http" && uri.port == 80 -> ""
+        scheme == "https" && uri.port == 443 -> ""
+        uri.port < 0 -> ""
+        else -> ":${uri.port}"
+    }
+    val path = uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
+    val normalized = buildString {
+        append("$scheme://$host$port$path")
+        uri.rawQuery?.let { append("?").append(it) }
+        uri.rawFragment?.let { append("#").append(it) }
+    }
+    return try {
+        URI(normalized).normalize().toASCIIString()
+    } catch (_: URISyntaxException) {
+        null
     }
 }

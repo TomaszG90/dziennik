@@ -9,10 +9,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import pl.dziennikpodrozy.mobile.data.remote.ApiException
 import pl.dziennikpodrozy.mobile.data.remote.dto.PublicProfileDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.StatsDto
 import pl.dziennikpodrozy.mobile.data.remote.dto.TripDto
+import pl.dziennikpodrozy.mobile.data.repository.FriendRepository
 import pl.dziennikpodrozy.mobile.data.repository.PublicProfileRepository
 import java.io.IOException
 
@@ -25,7 +28,10 @@ internal data class PublicProfileUiState(
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
     val errorMessage: String? = null,
-    val loadMoreErrorMessage: String? = null
+    val loadMoreErrorMessage: String? = null,
+    val isSendingFriendRequest: Boolean = false,
+    val friendRequestSent: Boolean = false,
+    val friendRequestError: String? = null
 ) {
     val hasMoreTrips: Boolean
         get() = currentPage < lastPage
@@ -33,7 +39,8 @@ internal data class PublicProfileUiState(
 
 internal class PublicProfileViewModel(
     private val userId: Int,
-    private val repository: PublicProfileRepository
+    private val repository: PublicProfileRepository,
+    private val friendRepository: FriendRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PublicProfileUiState())
@@ -48,6 +55,42 @@ internal class PublicProfileViewModel(
     fun retry() {
         if (!_uiState.value.isLoading) {
             loadProfile()
+        }
+    }
+
+    fun sendFriendRequest() {
+        val currentState = _uiState.value
+        if (currentState.friendRequestSent || currentState.isSendingFriendRequest) return
+
+        val repository = friendRepository
+        if (repository == null) {
+            _uiState.update {
+                it.copy(friendRequestError = "Wysyłanie zaproszeń jest niedostępne.")
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(isSendingFriendRequest = true, friendRequestError = null)
+        }
+
+        viewModelScope.launch {
+            try {
+                repository.sendFriendRequest(userId)
+                _uiState.update {
+                    it.copy(isSendingFriendRequest = false, friendRequestSent = true)
+                }
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSendingFriendRequest = false,
+                        friendRequestError = exception.localizedMessage
+                            ?: "Nie udało się wysłać zaproszenia."
+                    )
+                }
+            }
         }
     }
 
@@ -126,10 +169,11 @@ internal class PublicProfileViewModel(
 
                 _uiState.value = PublicProfileUiState(
                     isLoading = false,
-                    errorMessage = if (exception is IOException) {
-                        "Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie."
-                    } else {
-                        "Nie udało się pobrać profilu użytkownika."
+                    errorMessage = when (exception) {
+                        is ApiException.Forbidden, is ApiException.NotFound ->
+                            "Dane użytkownika są prywatne."
+                        is IOException -> "Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie."
+                        else -> "Nie udało się pobrać profilu użytkownika."
                     }
                 )
             }
@@ -139,13 +183,14 @@ internal class PublicProfileViewModel(
     companion object {
         fun provideFactory(
             userId: Int,
-            repository: PublicProfileRepository
+            repository: PublicProfileRepository,
+            friendRepository: FriendRepository? = null
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
 
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return PublicProfileViewModel(userId, repository) as T
+                    return PublicProfileViewModel(userId, repository, friendRepository) as T
                 }
             }
     }

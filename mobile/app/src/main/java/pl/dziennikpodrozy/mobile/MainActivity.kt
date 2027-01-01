@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
                     tripRepository = appContainer.tripRepository,
                     placeRepository = appContainer.placeRepository,
                     legRepository = appContainer.legRepository,
+                    geocodingRepository = appContainer.geocodingRepository,
+                    tripPhotoLinksStore = appContainer.tripPhotoLinksStore,
                     friendRepository = appContainer.friendRepository,
                     publicProfileRepository = appContainer.publicProfileRepository,
                     apiConfig = appContainer.apiConfig,

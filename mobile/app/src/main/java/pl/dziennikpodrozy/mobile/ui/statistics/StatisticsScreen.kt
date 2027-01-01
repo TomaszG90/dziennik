@@ -1,15 +1,21 @@
 package pl.dziennikpodrozy.mobile.ui.statistics
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -28,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,6 +116,9 @@ private fun StatisticsSummary(stats: StatsDto) {
     val format = remember {
         NumberFormat.getNumberInstance(Locale.forLanguageTag("pl-PL")).apply { maximumFractionDigits = 2 }
     }
+    val percentageFormat = remember {
+        NumberFormat.getPercentInstance(Locale.forLanguageTag("pl-PL")).apply { maximumFractionDigits = 1 }
+    }
     if (stats.tripsCount == 0) {
         StatisticsCard { Text("Brak podróży w wybranym okresie.") }
         return
@@ -117,19 +127,109 @@ private fun StatisticsSummary(stats: StatsDto) {
         StatisticsHeading("Podsumowanie")
         Text("Podróże: ${stats.tripsCount}")
         Text("Miejsca: ${stats.placesCount}")
-        Text("Kraje: ${stats.countries.joinToString().ifEmpty { "—" }}")
+        val countrySummary = stats.countries.joinToString { countryCode ->
+            val normalizedCode = countryCode.trim().uppercase(Locale.ROOT)
+            val flag = countryFlagEmoji(normalizedCode)
+            if (flag == null) normalizedCode else "$flag $normalizedCode"
+        }.ifEmpty { "—" }
+        Text("Kraje: $countrySummary")
         Text("Łączny dystans: ${format.format(stats.totalDistance)} km")
     }
+    val chartColors = listOf(
+        MaterialTheme.colorScheme.primary,
+        MaterialTheme.colorScheme.tertiary,
+        MaterialTheme.colorScheme.secondary,
+        MaterialTheme.colorScheme.error,
+        MaterialTheme.colorScheme.inversePrimary,
+        MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val totalDistance = stats.totalDistance.takeIf { it.isFinite() && it > 0.0 }
     StatisticsCard {
         StatisticsHeading("Dystans według transportu")
-        if (stats.distanceByTransport.isEmpty()) {
+        val entries = stats.distanceByTransport.entries
+            .filter { it.key.isNotBlank() && it.value.isFinite() && it.value >= 0.0 }
+            .sortedByDescending { it.value }
+        if (entries.isEmpty()) {
             Text("Brak danych o transporcie.")
         } else {
-            stats.distanceByTransport.entries.sortedByDescending { it.value }.forEach { (transport, distance) ->
-                Text("${transportLabel(transport)}: ${format.format(distance)} km")
+            val colorsByTransport = entries.mapIndexed { index, entry ->
+                val color = if (entry.key.trim().equals("walking", ignoreCase = true)) {
+                    Color(0xFFB9F6CA)
+                } else {
+                    chartColors[index % chartColors.size]
+                }
+                entry.key to color
+            }.toMap()
+            val slices = transportPieSlices(stats.distanceByTransport)
+            if (slices.isEmpty()) {
+                Text("Brak dodatniego dystansu do pokazania na wykresie.")
+            } else {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(196.dp)) {
+                        var startAngle = -90f
+                        slices.forEach { slice ->
+                            val separatorAngle = if (slices.size > 1) {
+                                minOf(1f, slice.sweepAngle * 0.1f)
+                            } else {
+                                0f
+                            }
+                            drawArc(
+                                color = colorsByTransport.getValue(slice.transport),
+                                startAngle = startAngle + separatorAngle / 2f,
+                                sweepAngle = slice.sweepAngle - separatorAngle,
+                                useCenter = true
+                            )
+                            startAngle += slice.sweepAngle
+                        }
+                    }
+                }
+            }
+            entries.forEach { entry ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier
+                            .size(12.dp)
+                            .background(colorsByTransport.getValue(entry.key), CircleShape)
+                    )
+                    val share = totalDistance?.let { percentageFormat.format(entry.value / it) } ?: "—"
+                    Text("${transportLabel(entry.key)}: ${format.format(entry.value)} km · $share")
+                }
             }
         }
     }
+}
+
+internal data class TransportPieSlice(
+    val transport: String,
+    val distance: Double,
+    val sweepAngle: Float
+)
+
+internal fun transportPieSlices(distanceByTransport: Map<String, Double>): List<TransportPieSlice> {
+    val entries = distanceByTransport.entries
+        .filter { it.key.isNotBlank() && it.value.isFinite() && it.value > 0.0 }
+        .sortedByDescending { it.value }
+    val totalDistance = entries.sumOf { it.value }
+    if (!totalDistance.isFinite() || totalDistance <= 0.0) return emptyList()
+
+    var usedAngle = 0f
+    return entries.mapIndexed { index, entry ->
+        val sweepAngle = if (index == entries.lastIndex) {
+            360f - usedAngle
+        } else {
+            (entry.value / totalDistance * 360.0).toFloat()
+        }
+        usedAngle += sweepAngle
+        TransportPieSlice(entry.key, entry.value, sweepAngle)
+    }
+}
+
+internal fun countryFlagEmoji(countryCode: String): String? {
+    val code = countryCode.trim().uppercase(Locale.ROOT)
+    if (code.length != 2 || code.any { it !in 'A'..'Z' }) return null
+    return code.map { character ->
+        String(Character.toChars(0x1F1E6 + character.code - 'A'.code))
+    }.joinToString("")
 }
 
 @Composable

@@ -62,7 +62,7 @@ class LegFormViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `rejects foreign or equal points and requires transport`() = runTest {
+    fun `rejects foreign or equal points while defaulting transport`() = runTest {
         client { error("Invalid values must not be sent") }.use {
             val viewModel = viewModel(it)
             viewModel.uiState.first { !it.isLoading }
@@ -70,13 +70,28 @@ class LegFormViewModelTest {
             viewModel.selectFrom(999)
             viewModel.selectTo(4)
             viewModel.save()
-            assertEquals(setOf("from_place_id", "transport"), viewModel.uiState.value.fieldErrors.keys)
+            assertEquals(setOf("from_place_id"), viewModel.uiState.value.fieldErrors.keys)
 
             viewModel.selectFrom(4)
-            viewModel.selectTransport(LegTransport.Train)
             viewModel.save()
             assertFalse(viewModel.uiState.value.isSaving)
             assertEquals(setOf("to_place_id"), viewModel.uiState.value.fieldErrors.keys)
+        }
+    }
+
+    @Test
+    fun `new leg defaults to other transport`() = runTest {
+        client { request ->
+            val expected = """{"from_place_id":4,"to_place_id":7,"transport":"other"}"""
+            assertEquals(Json.parseToJsonElement(expected), Json.parseToJsonElement((request.body as TextContent).text))
+            legResponse to HttpStatusCode.Created
+        }.use {
+            val viewModel = viewModel(it)
+            assertEquals(LegTransport.Other, viewModel.uiState.first { !it.isLoading }.transport)
+            viewModel.selectFrom(4)
+            viewModel.selectTo(7)
+            viewModel.save()
+            assertTrue(viewModel.uiState.first { !it.isSaving }.isSaved)
         }
     }
 

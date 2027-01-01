@@ -1,5 +1,6 @@
 package pl.dziennikpodrozy.mobile.ui.trips
 
+import android.content.ActivityNotFoundException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,13 +40,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import pl.dziennikpodrozy.mobile.data.remote.dto.LegDto
+import pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport
 import pl.dziennikpodrozy.mobile.ui.components.MapLegItem
 import pl.dziennikpodrozy.mobile.ui.components.MapPlaceItem
 import pl.dziennikpodrozy.mobile.ui.components.TripMapView
+import java.net.URI
+import java.net.URISyntaxException
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +76,12 @@ fun TripDetailsScreen(
     val pendingDelete = state.places.firstOrNull { it.id == pendingDeleteId }
     var pendingLegDeleteId by rememberSaveable { mutableStateOf<Int?>(null) }
     val pendingLegDelete = state.legs.firstOrNull { it.id == pendingLegDeleteId }
+    var pendingPhotoLink by rememberSaveable { mutableStateOf<String?>(null) }
+    val uriHandler = LocalUriHandler.current
     val placesById = state.places.associateBy { it.id }
+    val placePositions = state.places.withIndex().associate { it.value.id to it.index }
+    val legsByToPlaceId = state.legs.groupBy { it.toPlaceId }
+    val legsWithoutDestination = state.legs.filter { it.toPlaceId !in placesById }
 
     Scaffold(
         topBar = {
@@ -141,13 +158,27 @@ fun TripDetailsScreen(
                         }
                     }
                     item {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Miejsca", style = MaterialTheme.typography.titleLarge)
-                            if (state.isReordering) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Trasa podróży", style = MaterialTheme.typography.titleLarge)
+                                if (state.isReordering) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                }
+                            }
+                            if (!trip.isGuest) {
+                                TextButton(
+                                    onClick = onAddLeg,
+                                    enabled = state.places.size >= 2 && !state.isChangingTripDetails
+                                ) {
+                                    Text("Dodaj odcinek")
+                                }
                             }
                         }
                     }
@@ -162,67 +193,93 @@ fun TripDetailsScreen(
                         }
                     }
                     itemsIndexed(state.places, key = { _, place -> "place-${place.id}" }) { index, place ->
-                        DetailsCard {
-                            Text(place.name, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                listOfNotNull(place.latitude, place.longitude, place.countryCode)
-                                    .joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (!trip.isGuest) {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    if (state.places.size > 1) {
-                                        TextButton(
-                                            onClick = { viewModel.movePlaceUp(place.id) },
-                                            enabled = !state.isChangingTripDetails && index > 0
-                                        ) {
-                                            Text("W górę")
+                        val incomingLegs = legsByToPlaceId[place.id].orEmpty()
+                            .sortedBy { placePositions[it.fromPlaceId] ?: -1 }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            incomingLegs.forEach { leg ->
+                                val from = placesById[leg.fromPlaceId]?.name ?: "Miejsce ${leg.fromPlaceId}"
+                                Box(modifier = Modifier.padding(start = 28.dp)) {
+                                    TripLegDetailsCard(
+                                        leg = leg,
+                                        from = from,
+                                        to = place.name,
+                                        canManage = !trip.isGuest,
+                                        actionsEnabled = !state.isChangingTripDetails,
+                                        isDeleting = state.deletingLegId == leg.id,
+                                        onTransportSelected = { viewModel.updateLegTransport(leg.id, it) },
+                                        onEdit = { onEditLeg(leg.id) },
+                                        onDelete = { pendingLegDeleteId = leg.id }
+                                    )
+                                }
+                            }
+                            DetailsCard {
+                                Text(place.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    listOfNotNull(
+                                        formatCoordinateWithDirection(place.latitude, "N", "S"),
+                                        formatCoordinateWithDirection(place.longitude, "E", "W"),
+                                        place.countryCode
+                                    ).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!trip.isGuest) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        if (state.places.size > 1) {
+                                            TextButton(
+                                                onClick = { viewModel.movePlaceUp(place.id) },
+                                                enabled = !state.isChangingTripDetails && index > 0
+                                            ) {
+                                                Text("W górę")
+                                            }
+                                            TextButton(
+                                                onClick = { viewModel.movePlaceDown(place.id) },
+                                                enabled = !state.isChangingTripDetails && index < state.places.lastIndex
+                                            ) {
+                                                Text("W dół")
+                                            }
                                         }
                                         TextButton(
-                                            onClick = { viewModel.movePlaceDown(place.id) },
-                                            enabled = !state.isChangingTripDetails && index < state.places.lastIndex
+                                            onClick = { onEditPlace(place.id) },
+                                            enabled = !state.isChangingTripDetails
                                         ) {
-                                            Text("W dół")
+                                            Text("Edytuj")
                                         }
-                                    }
-                                    TextButton(
-                                        onClick = { onEditPlace(place.id) },
-                                        enabled = !state.isChangingTripDetails
-                                    ) {
-                                        Text("Edytuj")
-                                    }
-                                    TextButton(
-                                        onClick = { pendingDeleteId = place.id },
-                                        enabled = !state.isChangingTripDetails
-                                    ) {
-                                        if (state.deletingPlaceId == place.id) {
-                                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                        } else {
-                                            Text("Usuń", color = MaterialTheme.colorScheme.error)
+                                        TextButton(
+                                            onClick = { pendingDeleteId = place.id },
+                                            enabled = !state.isChangingTripDetails
+                                        ) {
+                                            if (state.deletingPlaceId == place.id) {
+                                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text("Usuń", color = MaterialTheme.colorScheme.error)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    item {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            itemVerticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Odcinki", style = MaterialTheme.typography.titleLarge)
-                            if (!trip.isGuest) {
-                                TextButton(
-                                    onClick = onAddLeg,
-                                    enabled = state.places.size >= 2 && !state.isChangingTripDetails
-                                ) {
-                                    Text("Dodaj odcinek")
-                                }
+                    if (legsWithoutDestination.isNotEmpty()) {
+                        items(legsWithoutDestination, key = { "leg-${it.id}" }) { leg ->
+                            val from = placesById[leg.fromPlaceId]?.name ?: "Miejsce ${leg.fromPlaceId}"
+                            Box(modifier = Modifier.padding(start = 28.dp)) {
+                                TripLegDetailsCard(
+                                    leg = leg,
+                                    from = from,
+                                    to = "Miejsce ${leg.toPlaceId}",
+                                    canManage = !trip.isGuest,
+                                    actionsEnabled = !state.isChangingTripDetails,
+                                    isDeleting = state.deletingLegId == leg.id,
+                                    onTransportSelected = { transport ->
+                                        viewModel.updateLegTransport(leg.id, transport)
+                                    },
+                                    onEdit = { onEditLeg(leg.id) },
+                                    onDelete = { pendingLegDeleteId = leg.id }
+                                )
                             }
                         }
                     }
@@ -254,79 +311,16 @@ fun TripDetailsScreen(
                                 )
                             }
                         }
-                        else -> items(state.legs, key = { "leg-${it.id}" }) { leg ->
-                            val from = placesById[leg.fromPlaceId]?.name ?: "Miejsce ${leg.fromPlaceId}"
-                            val to = placesById[leg.toPlaceId]?.name ?: "Miejsce ${leg.toPlaceId}"
-                            val distance = leg.distance?.toDoubleOrNull()?.let {
-                                val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("pl-PL"))
-                                "${formatter.format(it)} km"
-                            }
-                            DetailsCard {
-                                Text("$from → $to", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    listOfNotNull(transportLabel(leg.transport), distance).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (!trip.isGuest) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        var transportMenuExpanded by rememberSaveable(leg.id) { mutableStateOf(false) }
-                                        Box {
-                                            OutlinedButton(
-                                                onClick = { transportMenuExpanded = true },
-                                                enabled = !state.isChangingTripDetails
-                                            ) {
-                                                Text("Transport: ${transportLabel(leg.transport)}")
-                                            }
-                                            DropdownMenu(
-                                                expanded = transportMenuExpanded,
-                                                onDismissRequest = { transportMenuExpanded = false }
-                                            ) {
-                                                val transports = listOf(
-                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Car to "Samochód",
-                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Walking to "Pieszo",
-                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Plane to "Samolot",
-                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Train to "Pociąg",
-                                                    pl.dziennikpodrozy.mobile.data.remote.dto.LegTransport.Other to "Inny"
-                                                )
-                                                transports.forEach { (transportEnum, label) ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(label) },
-                                                        onClick = {
-                                                            transportMenuExpanded = false
-                                                            viewModel.updateLegTransport(leg.id, transportEnum)
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            TextButton(
-                                                onClick = { onEditLeg(leg.id) },
-                                                enabled = state.places.size >= 2 && !state.isChangingTripDetails
-                                            ) {
-                                                Text("Edytuj")
-                                            }
-                                            TextButton(
-                                                onClick = { pendingLegDeleteId = leg.id },
-                                                enabled = !state.isChangingTripDetails
-                                            ) {
-                                                if (state.deletingLegId == leg.id) {
-                                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                                } else {
-                                                    Text("Usuń", color = MaterialTheme.colorScheme.error)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    }
+                    item {
+                        TripPhotoLinksCard(
+                            links = state.photoLinks,
+                            error = state.photoLinkError,
+                            onAddLink = viewModel::addPhotoLink,
+                            onRemoveLink = viewModel::removePhotoLink,
+                            onClearError = viewModel::clearPhotoLinkError,
+                            onOpenLink = { pendingPhotoLink = it }
+                        )
                     }
                 }
             }
@@ -405,6 +399,177 @@ fun TripDetailsScreen(
             }
         )
     }
+
+    pendingPhotoLink?.let { link ->
+        AlertDialog(
+            onDismissRequest = { pendingPhotoLink = null },
+            title = { Text("Otworzyć zewnętrzny portal?") },
+            text = { Text("Link prowadzi do ${photoPortalLabel(link)}. Otworzyć go w przeglądarce?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingPhotoLink = null
+                    try {
+                        uriHandler.openUri(link)
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.showPhotoLinkError("Nie znaleziono aplikacji do otwarcia tego linku.")
+                    } catch (_: IllegalArgumentException) {
+                        viewModel.showPhotoLinkError("Nie udało się otworzyć tego linku.")
+                    }
+                }) {
+                    Text("Otwórz link")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingPhotoLink = null }) { Text("Anuluj") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TripPhotoLinksCard(
+    links: List<String>,
+    error: String?,
+    onAddLink: (String) -> Boolean,
+    onRemoveLink: (String) -> Unit,
+    onClearError: () -> Unit,
+    onOpenLink: (String) -> Unit
+) {
+    var input by rememberSaveable { mutableStateOf("") }
+
+    DetailsCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Zdjęcia z podróży", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Dodaj linki do albumów ze zdjęciami, np. Google Photos lub Flickr.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            OutlinedTextField(
+                value = input,
+                onValueChange = {
+                    input = it
+                    onClearError()
+                },
+                label = { Text("Link do albumu ze zdjęciami") },
+                placeholder = { Text("https://… lub www…") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = { if (onAddLink(input)) input = "" },
+                enabled = input.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Dodaj link")
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (links.isEmpty()) {
+                Text("Linki do albumów pojawią się tutaj.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                links.forEach { link ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { onOpenLink(link) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                photoPortalLabel(link),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = { onRemoveLink(link) }) {
+                            Text("Usuń", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun photoPortalLabel(link: String): String = try {
+    URI(link).host?.removePrefix("www.") ?: link
+} catch (_: URISyntaxException) {
+    link
+}
+
+@Composable
+private fun TripLegDetailsCard(
+    leg: LegDto,
+    from: String,
+    to: String,
+    canManage: Boolean,
+    actionsEnabled: Boolean,
+    isDeleting: Boolean,
+    onTransportSelected: (LegTransport) -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val distance = leg.distance?.toDoubleOrNull()?.let {
+        val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("pl-PL"))
+        "${formatter.format(it)} km"
+    }
+
+    DetailsCard {
+        Text("$from → $to", style = MaterialTheme.typography.titleMedium)
+        Text(
+            listOfNotNull(transportLabel(leg.transport), distance).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (canManage) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                var transportMenuExpanded by rememberSaveable(leg.id) { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(
+                        onClick = { transportMenuExpanded = true },
+                        enabled = actionsEnabled
+                    ) {
+                        Text("Transport: ${transportLabel(leg.transport)}")
+                    }
+                    DropdownMenu(
+                        expanded = transportMenuExpanded,
+                        onDismissRequest = { transportMenuExpanded = false }
+                    ) {
+                        val transports = listOf(
+                            LegTransport.Car to "Samochód",
+                            LegTransport.Walking to "Pieszo",
+                            LegTransport.Plane to "Samolot",
+                            LegTransport.Train to "Pociąg",
+                            LegTransport.Other to "Inny"
+                        )
+                        transports.forEach { (transport, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    transportMenuExpanded = false
+                                    onTransportSelected(transport)
+                                }
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onEdit, enabled = actionsEnabled) {
+                        Text("Edytuj")
+                    }
+                    TextButton(onClick = onDelete, enabled = actionsEnabled) {
+                        if (isDeleting) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text("Usuń", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -419,12 +584,34 @@ private fun DetailsCard(content: @Composable () -> Unit) {
     }
 }
 
-internal fun transportLabel(transport: String): String = when (transport) {
+internal fun formatCoordinateWithDirection(
+    value: String?,
+    positiveDirection: String,
+    negativeDirection: String
+): String? = value?.toDoubleOrNull()?.let {
+    formatCoordinateWithDirection(it, positiveDirection, negativeDirection)
+} ?: value
+
+internal fun formatCoordinateWithDirection(
+    value: Double,
+    positiveDirection: String,
+    negativeDirection: String
+): String {
+    val formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("pl-PL")).apply {
+        isGroupingUsed = false
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    val direction = if (value < 0) negativeDirection else positiveDirection
+    return "${formatter.format(abs(value))}°$direction"
+}
+
+internal fun transportLabel(transport: String): String = when (transport.trim().lowercase()) {
     "walking" -> "Pieszo"
     "car" -> "Samochód"
     "plane" -> "Samolot"
     "train" -> "Pociąg"
-    "other" -> "Inny"
+    "other", "" -> "Inny"
     else -> transport
 }
 

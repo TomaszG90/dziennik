@@ -178,7 +178,7 @@ fun TripPointItemCard(
             if (point.latitude != null && point.longitude != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Współrzędne: ${point.latitude}, ${point.longitude}",
+                    text = "Współrzędne: ${formatCoordinateWithDirection(point.latitude, "N", "S")}, ${formatCoordinateWithDirection(point.longitude, "E", "W")}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

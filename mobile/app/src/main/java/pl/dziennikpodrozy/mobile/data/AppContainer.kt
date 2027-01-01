@@ -3,9 +3,12 @@ package pl.dziennikpodrozy.mobile.data
 import android.content.Context
 import io.ktor.client.HttpClient
 import pl.dziennikpodrozy.mobile.data.config.ApiConfig
+import pl.dziennikpodrozy.mobile.data.local.SharedPreferencesTripPhotoLinksStore
+import pl.dziennikpodrozy.mobile.data.local.TripPhotoLinksStore
 import pl.dziennikpodrozy.mobile.data.remote.ApiClient
 import pl.dziennikpodrozy.mobile.data.repository.AuthRepository
 import pl.dziennikpodrozy.mobile.data.repository.FriendRepository
+import pl.dziennikpodrozy.mobile.data.repository.GeocodingRepository
 import pl.dziennikpodrozy.mobile.data.repository.StatsRepository
 import pl.dziennikpodrozy.mobile.data.repository.TripRepository
 import pl.dziennikpodrozy.mobile.data.session.SecureTokenStorage
@@ -24,6 +27,8 @@ interface AppContainer {
     val legRepository: pl.dziennikpodrozy.mobile.data.repository.LegRepository
     val friendRepository: FriendRepository
     val publicProfileRepository: PublicProfileRepository
+    val geocodingRepository: GeocodingRepository
+    val tripPhotoLinksStore: TripPhotoLinksStore
 }
 
 class DefaultAppContainer(context: Context) : AppContainer {
@@ -52,5 +57,13 @@ class DefaultAppContainer(context: Context) : AppContainer {
     }
     override val publicProfileRepository: PublicProfileRepository by lazy {
         PublicProfileRepository(httpClient, apiConfig)
+    }
+    override val geocodingRepository: GeocodingRepository by lazy {
+        GeocodingRepository(httpClient, apiConfig)
+    }
+    override val tripPhotoLinksStore: TripPhotoLinksStore by lazy {
+        SharedPreferencesTripPhotoLinksStore(
+            context.applicationContext.getSharedPreferences("trip_photo_links", Context.MODE_PRIVATE)
+        )
     }
 }
