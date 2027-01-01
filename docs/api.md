@@ -453,7 +453,7 @@ Element miejsca zawiera `id`, `trip_id`, `trip_name`, `name`, `latitude`, `longi
 
 #### `GET /api/v1/public/users/{user}/stats`
 
-Zwraca statystyki podróży publicznego profilu. Opcjonalny parametr `year` filtruje wyniki do danego roku; musi być liczbą całkowitą z zakresu od 1901 do bieżącego roku.
+Zwraca statystyki podróży publicznego profilu. Opcjonalny parametr `year` filtruje wyniki do danego roku; musi być liczbą całkowitą z zakresu od 1901 do 2500.
 
 **Odpowiedź sukcesu `200 OK`:**
 
@@ -768,7 +768,7 @@ Zwraca statystyki podróży zalogowanego użytkownika. Wymaga uwierzytelnienia (
 **Żądanie:**
 
 Parametry zapytania:
-- `year` (integer, opcjonalny): rok kalendarzowy do filtrowania statystyk, wartość między 1900 a bieżącym rokiem + 1
+- `year` (integer, opcjonalny): rok kalendarzowy do filtrowania statystyk, wartość między 1900 a 2500
 
 Przykłady:
 - `GET /api/v1/stats` - statystyki dla całej historii

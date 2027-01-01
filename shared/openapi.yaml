@@ -1557,7 +1557,7 @@ paths:
           schema:
             type: integer
             minimum: 1901
-            maximum: 2026
+            maximum: 2500
       responses:
         "200":
           description: "`StatsResource`"
@@ -1589,7 +1589,7 @@ paths:
               - integer
               - "null"
             minimum: 1900
-            maximum: 2027
+            maximum: 2500
       responses:
         "200":
           description: ""

@@ -158,7 +158,7 @@ class PublicProfileController extends Controller
         $this->ensurePublicProfile($user);
 
         $validated = $request->validate([
-            'year' => ['sometimes', 'integer', 'min:1901', 'max:'.now()->year],
+            'year' => ['sometimes', 'integer', 'min:1901', 'max:2500'],
         ]);
 
         $year = isset($validated['year']) ? (int) $validated['year'] : null;
