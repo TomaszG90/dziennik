@@ -189,11 +189,6 @@ const avatarFiles = Array.from({ length: 10 }, (_, index) => `${index + 1}.png`)
 const isSaving = ref(false)
 const saveError = ref('')
 const statusMessage = ref('')
-const friendsCount: number = 0
-const friendsCountLabel = computed(() => {
-  if (friendsCount === 1) return '1 znajomy'
-  return `${friendsCount} znajomych`
-})
 const transportLabels: Record<string, string> = {
   walking: 'Pieszo',
   car: 'Samochodem',
@@ -732,7 +727,7 @@ async function saveProfile() {
             <img :src="avatarUrl(form.avatar_path)" alt="" />
           </button>
           <div class="avatar-details">
-            <strong>{{ friendsCountLabel }}</strong>
+            <p>Kliknij awatar, aby go zmienić.</p>
           </div>
           <button
             class="visibility-button avatar-visibility"

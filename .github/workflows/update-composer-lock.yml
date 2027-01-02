@@ -1,0 +1,84 @@
+name: Update Composer Lock
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: 'Paczki do aktualizacji (oddzielone spacjami)'
+        required: true
+        type: string
+        default: 'egulias/email-validator league/commonmark nesbot/carbon nette/utils'
+      target_branch:
+        description: 'Gałąź docelowa (puste = aktualna gałąź workflow)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  update-lock:
+    name: Update backend/composer.lock
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve target branch
+        id: branch
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+          DEFAULT_BRANCH: ${{ github.ref_name }}
+        run: |
+          BRANCH="${TARGET_BRANCH:-$DEFAULT_BRANCH}"
+          if [[ -z "$BRANCH" ]]; then
+            echo "Brak nazwy gałęzi." >&2
+            exit 1
+          fi
+          echo "name=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.branch.outputs.name }}
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Update selected packages in composer.lock
+        working-directory: backend
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          read -r -a PKG_LIST <<< "$PACKAGES"
+          if [[ ${#PKG_LIST[@]} -eq 0 ]]; then
+            echo "Nie podano żadnych paczek." >&2
+            exit 1
+          fi
+          for pkg in "${PKG_LIST[@]}"; do
+            if [[ ! "$pkg" =~ ^[a-z0-9_.-]+/[a-z0-9_.-]+$ ]]; then
+              echo "Nieprawidłowa nazwa paczki: $pkg" >&2
+              exit 1
+            fi
+          done
+          composer update -W --no-install --no-interaction --no-progress "${PKG_LIST[@]}"
+
+      - name: Verify with composer audit
+        working-directory: backend
+        run: composer audit --locked
+
+      - name: Commit and push updated composer.lock
+        env:
+          TARGET_BRANCH: ${{ steps.branch.outputs.name }}
+        run: |
+          if git diff --quiet -- backend/composer.lock; then
+            echo "Brak zmian w backend/composer.lock."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/composer.lock
+          git commit -m "chore: zaktualizuj podatne zaleznosci composer"
+          git push origin "HEAD:refs/heads/${TARGET_BRANCH}"

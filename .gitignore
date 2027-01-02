@@ -104,3 +104,4 @@ docker-compose.override.yaml
 ehthumbs.db
 Thumbs.db
 desktop.ini
+.idea/gradle.xml
